@@ -2,6 +2,10 @@
 
 Independent React, Vite and TypeScript administration application. The public storefront is a separate application and is not modified here.
 
+## Design preview
+
+By default the application displays an isolated design-only preview, with no database connection or saved changes. Navigation and sample form controls are for visual review. To enable the real authenticated application, set `VITE_ENABLE_ADMIN=true` at build time and complete the setup below; never treat the design preview as an administration interface.
+
 ## Setup
 
 1. Install dependencies with `npm ci`. Copy `.env.example` to `.env` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to the existing project's URL and **publishable/anon** key. Never use a secret/service-role key in the browser. Run `npm run dev`.
