@@ -1,0 +1,103 @@
+@import 'tailwindcss';
+
+/* ---------------------------------------------------------------------------
+   RAFNA INVESTMENTS admin design tokens
+   Navy blue · white · champagne gold · light neutral backgrounds
+--------------------------------------------------------------------------- */
+@theme {
+  --color-navy-950: #06101f;
+  --color-navy-900: #0b1f3a;
+  --color-navy-800: #12294a;
+  --color-navy-700: #1b3a66;
+  --color-navy-600: #27507f;
+  --color-navy-500: #3a689e;
+  --color-navy-100: #dde7f3;
+  --color-navy-50: #eef3fa;
+
+  --color-champagne-50: #fbf8f1;
+  --color-champagne-100: #f3e8d4;
+  --color-champagne-200: #e8d9bc;
+  --color-champagne-300: #dcc08c;
+  --color-champagne-400: #c9a86a;
+  --color-champagne-500: #b08d57;
+  --color-champagne-600: #96733f;
+  --color-champagne-700: #7c5c30;
+
+  --color-canvas: #f5f6f8;
+  --color-line: #e6e8ee;
+
+  --font-sans: 'Jost', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Playfair Display', Georgia, 'Times New Roman', serif;
+
+  --shadow-soft: 0 1px 2px rgb(11 31 58 / 0.04), 0 4px 16px rgb(11 31 58 / 0.06);
+  --shadow-lift: 0 2px 4px rgb(11 31 58 / 0.06), 0 12px 32px rgb(11 31 58 / 0.1);
+
+  --radius-card: 14px;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-canvas font-sans text-navy-900 antialiased;
+  }
+  ::selection {
+    background: var(--color-champagne-200);
+    color: var(--color-navy-900);
+  }
+  input,
+  select,
+  textarea,
+  button {
+    font-family: inherit;
+  }
+  *:focus-visible {
+    outline: 2px solid var(--color-navy-600);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-[var(--radius-card)] border border-line bg-white shadow-[var(--shadow-soft)];
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 bg-navy-900 px-4 py-2.5 text-white hover:bg-navy-800;
+  }
+  .btn-gold {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 bg-champagne-400 px-4 py-2.5 text-navy-900 hover:bg-champagne-300;
+  }
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 border border-line bg-white px-4 py-2.5 text-navy-800 hover:border-navy-100 hover:bg-navy-50;
+  }
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 bg-red-600 px-4 py-2.5 text-white hover:bg-red-700;
+  }
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 px-3 py-2 text-navy-700 hover:bg-navy-50;
+  }
+  .field-label {
+    @apply mb-1.5 block text-[13px] font-medium text-navy-800;
+  }
+  .field-input {
+    @apply w-full rounded-lg border border-line bg-white px-3.5 py-2.5 text-sm text-navy-900
+      placeholder:text-slate-400 focus:border-navy-500 focus:outline-none focus:ring-2 focus:ring-navy-100;
+  }
+  .field-hint {
+    @apply mt-1.5 text-xs text-slate-500;
+  }
+  .field-error {
+    @apply mt-1.5 text-xs font-medium text-red-600;
+  }
+  .section-title {
+    @apply font-display text-lg font-semibold text-navy-900;
+  }
+}
+
+/* Thin, unobtrusive scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-champagne-300) transparent;
+}
