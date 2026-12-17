@@ -4,7 +4,7 @@ Independent React, Vite and TypeScript administration application. The public st
 
 ## Design preview
 
-By default the application displays an isolated design-only preview, with no database connection or saved changes. Navigation and sample form controls are for visual review. To enable the real authenticated application, set `VITE_ENABLE_ADMIN=true` at build time and complete the setup below; never treat the design preview as an administration interface.
+By default the application displays an isolated design-only preview, with no database connection. Preview categories and uploaded category images are saved only in the current browser; other form controls do not save. Navigation and sample form controls are for visual review. To enable the real authenticated application, set `VITE_ENABLE_ADMIN=true` at build time and complete the setup below; never treat the design preview as an administration interface.
 
 ## Setup
 
@@ -24,3 +24,5 @@ Security activity is a best-effort application log, not an authoritative audit t
 - `npm run dev` — development server
 - `npm run build` — TypeScript check and production build
 - `npm run preview` — serve the production build
+
+Sample category imagery is sourced from Pexels and is for design illustration, not actual product photography. Replace with approved business photos before launch.
