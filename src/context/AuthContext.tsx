@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
-import { isSupabaseConfigured, requireClient, supabase } from '../lib/supabase';
+import { ADMIN_EMAIL, isSupabaseConfigured, requireClient, supabase } from '../lib/supabase';
 import { recordSecurityEvent } from '../lib/security';
 
 const REMEMBER_KEY = 'rafna.remember_session';
@@ -116,6 +116,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (error) {
       localStorage.removeItem(REMEMBER_KEY);
       throw error;
+    }
+    // Supabase has verified the credentials. A valid account is not necessarily
+    // the business administrator: reject all other accounts and end the session.
+    if (data.user?.email?.toLowerCase() !== ADMIN_EMAIL.trim().toLowerCase() || !data.user.email_confirmed_at) {
+      await db.auth.signOut({ scope: 'local' });
+      localStorage.removeItem(REMEMBER_KEY);
+      localStorage.removeItem(VISITED_KEY);
+      throw new Error('This account is not authorised to access the admin dashboard.');
     }
     if (remember) localStorage.setItem(VISITED_KEY, '1');
     await recordSecurityEvent('signed_in', { remember }, data.user?.email ?? email);

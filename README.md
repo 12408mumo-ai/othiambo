@@ -2,15 +2,15 @@
 
 Independent React, Vite and TypeScript administration application. The public storefront is a separate application and is not modified here.
 
-## Design preview
+## Authentication
 
-By default the application displays an isolated design-only preview, with no database connection. Preview categories and uploaded category images are saved only in the current browser; other form controls do not save. Navigation and sample form controls are for visual review. To enable the real authenticated application, set `VITE_ENABLE_ADMIN=true` at build time and complete the setup below; never treat the design preview as an administration interface.
+The application opens the authenticated admin site by default. It requires an existing, confirmed Supabase Auth account matching `VITE_ADMIN_EMAIL`, and verifies the session with Supabase before rendering protected routes. There is no public registration screen. The previous design-only components are retained as development reference but are not exposed by the app entry point. Client-side checks are not a security boundary: configure and independently verify database and Storage RLS.
 
 ## Setup
 
 1. Install dependencies with `npm ci`. Copy `.env.example` to `.env` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to the existing project's URL and **publishable/anon** key. Never use a secret/service-role key in the browser. Run `npm run dev`.
-2. Back up the existing Supabase database, inspect its actual schema and policies, and test `supabase/migration.sql` on a staging copy before applying it with an appropriately privileged database operator. The migration extends the schema found in the RAFNA repository; it has not been applied or verified against the live project. Other pre-existing permissive policies can override the intended restrictions, so review all policies and grants, including storage, before production.
-3. Provision the authorised administrator in Supabase Auth; disable public signup. Policies currently allow only `rafnainvestment@gmail.com`. Configure Auth redirect URLs for the admin domain, including `/login`. Set the same two environment variables on the separate Vercel project and configure its admin domain.
+2. Back up the existing Supabase database, inspect its actual schema and policies, and review `RAFNA_DATABASE_SCHEMA.md` and test a live-specific migration on a staging copy before applying it with an appropriately privileged database operator. The SQL files in this repo are unverified proposals, not production-ready migrations. The migration extends the schema found in the RAFNA repository; it has not been applied or verified against the live project. Other pre-existing permissive policies can override the intended restrictions, so review all policies and grants, including storage, before production.
+3. Provision the authorised administrator in Supabase Auth; disable public signup. The application defaults to `rafnainvestment@gmail.com`; configure and verify the corresponding database authorization separately. Configure Auth redirect URLs for the admin domain, including `/login`. Set the same two environment variables on the separate Vercel project and configure its admin domain.
 4. Test sign-in, recovery, image uploads, CRUD, and anonymous/authenticated RLS (especially drafts and hidden categories) in staging before release. MFA enrollment is available, but **the database policies do not enforce MFA assurance**. Add and test server-side MFA enforcement appropriate to the project's accounts before relying on MFA to protect direct API access. Client-side route checks are not a substitute for RLS.
 
 ## Storefront compatibility

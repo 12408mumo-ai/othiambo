@@ -4,7 +4,7 @@
 
 ## What was inspected
 
-- This admin repository: `src/lib/{types,products,categories,siteContent,security,upload,supabase}.ts`, `src/context/AuthContext.tsx`, product, category, stock, homepage and security pages, and `supabase/migration.sql`. All reads/writes use the central Supabase client when the real admin app is enabled; the default UI is a separate design-only preview. It uses no database and its categories are stored only in the browser.
+- This admin repository: `src/lib/{types,products,categories,siteContent,security,upload,supabase}.ts`, `src/context/AuthContext.tsx`, product, category, stock, homepage and security pages, and `supabase/migration.sql`. All real admin reads and writes use the central Supabase client. The app now opens the authenticated admin site by default; the separate design-only components remain as development reference and their categories use browser storage.
 - Public repository `12408mumo-ai/RAFNA`, commit `dbef1c0a5107440cb1b909ea9a3db21981e5c857`: `supabase/schema.sql`, `src/lib/storefront-api.ts`, and `api/{db-client,products,categories,upload,store-config}.js`. It expects text product/category IDs, legacy product columns and `product-images`.
 - A second possible storefront repository, `12408mumo-ai/RAFNAINVESTMENT`, commit `d0c88f4382cc6f31c5e98f7e26ab15ea67c31c32`: `supabase/setup.sql`, `server.js`, client and tests. It instead defines UUID product IDs and a three-value category check. **We cannot establish which repository is actually deployed or which schema exists in the shared project from source alone.**
 
