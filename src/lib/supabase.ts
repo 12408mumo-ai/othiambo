@@ -32,5 +32,4 @@ export function requireClient() {
   return supabase;
 }
 
-export const ADMIN_EMAIL = (import.meta.env.VITE_ADMIN_EMAIL as string | undefined) ?? 'rafnainvestment@gmail.com';
 export const PUBLIC_SITE_URL = (import.meta.env.VITE_PUBLIC_SITE_URL as string | undefined) ?? 'https://rafnainvestment.store';
