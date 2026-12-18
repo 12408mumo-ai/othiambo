@@ -3,7 +3,6 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, Eye, EyeOff, KeyRound, LockKeyhole, Mail, ShieldCheck } from 'lucide-react';
 import Logo from '../components/Logo';
 import { authErrorMessage, useAuth } from '../context/AuthContext';
-import { useToast } from '../context/ToastContext';
 import { requireClient } from '../lib/supabase';
 import { recordSecurityEvent } from '../lib/security';
 
@@ -14,7 +13,6 @@ export default function Login() {
   const { session, initialising, configured, signIn } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const toast = useToast();
 
   const [step, setStep] = useState<Step>('credentials');
   const [email, setEmail] = useState('');
@@ -89,7 +87,6 @@ export default function Login() {
       if (verified) {
         await startMfaChallenge(verified.id);
       } else {
-        toast.success('Welcome back.');
         navigate(from, { replace: true });
       }
     } catch (err) {
@@ -124,7 +121,6 @@ export default function Login() {
         throw error;
       }
       await recordSecurityEvent('mfa_verified', undefined, email);
-      toast.success('Two-factor verified. Welcome back.');
       navigate(from, { replace: true });
     } catch (err) {
       setError(authErrorMessage(err));

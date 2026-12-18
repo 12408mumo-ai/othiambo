@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
-import { ADMIN_EMAIL, isSupabaseConfigured, requireClient, supabase } from '../lib/supabase';
+import { isSupabaseConfigured, requireClient, supabase } from '../lib/supabase';
 import { recordSecurityEvent } from '../lib/security';
 
 const REMEMBER_KEY = 'rafna.remember_session';
@@ -73,32 +73,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     let cancelled = false;
+    let changes = 0;
+    // Only genuine changes supersede the initial session read. Supabase may
+    // emit INITIAL_SESSION while getSession is still resolving.
+    const { data: sub } = supabase.auth.onAuthStateChange((event, next) => {
+      if (event === 'INITIAL_SESSION') return;
+      changes += 1;
+      if (next && localStorage.getItem(REMEMBER_KEY) === '0') {
+        localStorage.setItem(VISITED_KEY, '1');
+      }
+      setSession(next);
+      setInitialising(false);
+    });
 
-    supabase.auth.getSession().then(async ({ data }) => {
-      if (cancelled) return;
+    const initialVersion = changes;
+    void supabase.auth.getSession().then(async ({ data, error }) => {
+      if (cancelled || initialVersion !== changes) return;
+      if (error) { setSession(null); setInitialising(false); return; }
       let active = data.session;
-
-      // "Do not remember this device": the session survives until the page is
-      // reloaded or closed. On the next load we sign the local session out.
+      // With remember disabled, sign out when this page is next loaded.
       if (active && localStorage.getItem(REMEMBER_KEY) === '0' && localStorage.getItem(VISITED_KEY) === '1') {
         localStorage.removeItem(REMEMBER_KEY);
         localStorage.removeItem(VISITED_KEY);
         await requireClient().auth.signOut({ scope: 'local' });
         active = null;
       }
+      if (cancelled || initialVersion !== changes) return;
       if (active) localStorage.setItem(VISITED_KEY, '1');
-      if (!cancelled) {
-        setSession(active);
-        setInitialising(false);
-      }
-    });
-
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
-      if (next && localStorage.getItem(REMEMBER_KEY) === '0') {
-        localStorage.setItem(VISITED_KEY, '1');
-      }
-      setSession(next);
+      setSession(active);
       setInitialising(false);
+    }).catch(() => {
+      if (!cancelled && initialVersion === changes) { setSession(null); setInitialising(false); }
     });
 
     return () => {
@@ -112,21 +117,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(REMEMBER_KEY, remember ? '1' : '0');
     localStorage.removeItem(VISITED_KEY);
 
-    const { data, error } = await db.auth.signInWithPassword({ email: email.trim(), password });
+    const { error } = await db.auth.signInWithPassword({ email: email.trim(), password });
     if (error) {
       localStorage.removeItem(REMEMBER_KEY);
       throw error;
     }
-    // Supabase has verified the credentials. A valid account is not necessarily
-    // the business administrator: reject all other accounts and end the session.
-    if (data.user?.email?.toLowerCase() !== ADMIN_EMAIL.trim().toLowerCase() || !data.user.email_confirmed_at) {
-      await db.auth.signOut({ scope: 'local' });
-      localStorage.removeItem(REMEMBER_KEY);
-      localStorage.removeItem(VISITED_KEY);
-      throw new Error('This account is not authorised to access the admin dashboard.');
-    }
     if (remember) localStorage.setItem(VISITED_KEY, '1');
-    await recordSecurityEvent('signed_in', { remember }, data.user?.email ?? email);
   }, []);
 
   const signOut = useCallback(async (scope: 'local' | 'global' | 'others' = 'local') => {

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ADMIN_EMAIL, requireClient } from '../lib/supabase';
+import { requireClient } from '../lib/supabase';
+import { checkAdminAccess, type AdminAccess } from '../lib/adminAuthorization';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Spinner } from './ui/primitives';
@@ -12,30 +13,19 @@ import Logo from './Logo';
 export default function ProtectedRoute() {
   const { initialising, session, configured } = useAuth();
   const location = useLocation();
-  const [assurance, setAssurance] = useState<'checking' | 'allowed' | 'challenge' | 'denied' | 'error'>('checking');
+  // Bind results to the access token, so a previous user's result cannot
+  // briefly authorize a replacement session before the effect runs.
+  const [result, setResult] = useState<{ token: string; status: AdminAccess } | null>(null);
+  const token = session?.access_token;
+  const userId = session?.user.id;
   useEffect(() => {
     let cancelled = false;
-    if (!session) { setAssurance('checking'); return; }
-    setAssurance('checking');
-    // getUser verifies the access token with Supabase rather than trusting a
-    // cached session alone. Database RLS remains the authorization boundary.
-    void (async () => {
-      try {
-        const client = requireClient();
-        const { data: identity, error: userError } = await client.auth.getUser();
-        if (cancelled) return;
-        if (userError || !identity.user) { setAssurance('error'); return; }
-        if (identity.user.id !== session.user.id || identity.user.email?.toLowerCase() !== ADMIN_EMAIL.trim().toLowerCase() || !identity.user.email_confirmed_at) {
-          setAssurance('denied'); return;
-        }
-        const { data, error } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
-        if (cancelled) return;
-        if (error) setAssurance('error');
-        else setAssurance(data.nextLevel === 'aal2' && data.currentLevel !== 'aal2' ? 'challenge' : 'allowed');
-      } catch { if (!cancelled) setAssurance('error'); }
-    })();
+    if (!token || !userId) return;
+    void checkAdminAccess(requireClient(), userId).then(status => {
+      if (!cancelled) setResult({ token, status });
+    });
     return () => { cancelled = true; };
-  }, [session]);
+  }, [token, userId]);
 
   if (initialising) {
     return (
@@ -67,9 +57,9 @@ export default function ProtectedRoute() {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
 
-  if (assurance === 'denied') return <div className="p-8">This account is not authorised. <button className="underline" onClick={() => void requireClient().auth.signOut()}>Sign out</button></div>;
-  if (assurance === 'checking') return <Spinner label="Checking account security…" />;
-  if (assurance === 'error') return <div className="p-8">Unable to verify account security. Please reload and try again.</div>;
-  if (assurance === 'challenge') return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  if (!result || result.token !== token) return <Spinner label="Checking account security…" />;
+  if (result.status === 'denied') return <div className="p-8">This account does not have a visible administrator role. Check your administrator membership and access permissions. <button className="underline" onClick={() => void requireClient().auth.signOut()}>Sign out</button></div>;
+  if (result.status === 'error') return <div className="p-8">Unable to check administrator access. Check your connection and try again, or ask an administrator to review database permissions. <button className="underline" onClick={() => window.location.reload()}>Try again</button></div>;
+  if (result.status === 'challenge') return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   return <Outlet />;
 }
