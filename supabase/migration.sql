@@ -1,3 +1,5 @@
+-- HISTORICAL DRAFT: not live-verified or safe to run without review.
+-- See RAFNA_DATABASE_SCHEMA.md and supabase/rafna_reviewed_setup.sql.
 -- ============================================================================
 -- RAFNA INVESTMENTS — Admin application migration
 -- Run in the Supabase SQL Editor of the SHARED RAFNA project.

@@ -13,9 +13,9 @@ const samples: Category[] = [
   { id:'household', name:'Other Household Products', description:'Thoughtful essentials for your home.', image:'' },
 ];
 const key = 'rafna.design.categories.v1';
-function load(): Category[] { try { const data = localStorage.getItem(key); const parsed: unknown = data ? JSON.parse(data) : null; return Array.isArray(parsed) ? parsed.filter((c): c is Category => c && typeof c.id === 'string' && typeof c.name === 'string' && typeof c.description === 'string' && typeof c.image === 'string') : samples; } catch { return samples; } }
+export function loadPreviewCategories(): Category[] { try { const data = localStorage.getItem(key); const parsed: unknown = data ? JSON.parse(data) : null; return Array.isArray(parsed) ? parsed.filter((c): c is Category => c && typeof c.id === 'string' && typeof c.name === 'string' && typeof c.description === 'string' && typeof c.image === 'string') : samples; } catch { return samples; } }
 export default function CategoryPreview() {
-  const [categories,setCategories] = useState<Category[]>(load);
+  const [categories,setCategories] = useState<Category[]>(loadPreviewCategories);
   const [search,setSearch] = useState('');
   const [open,setOpen] = useState(false);
   const [name,setName] = useState('');
