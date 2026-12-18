@@ -99,13 +99,13 @@ export async function updateProduct(
 
 export async function setProductStatus(id: string, status: Product['status']): Promise<void> {
   const db = requireClient();
-  const { error } = await db.from('products').update({ status }).eq('id', id);
+  const { error } = await db.from('products').update({ status }).eq('id', id).select('id').single();
   if (error) throw new Error(mapDbError(error.message, error.code));
 }
 
 export async function deleteProduct(id: string): Promise<void> {
   const db = requireClient();
-  const { error } = await db.from('products').delete().eq('id', id);
+  const { error } = await db.from('products').delete().eq('id', id).select('id').single();
   if (error) throw new Error(mapDbError(error.message, error.code));
 }
 
@@ -152,8 +152,16 @@ export async function slugTaken(slug: string, excludeId?: string): Promise<boole
   let query = db.from('products').select('id', { count: 'exact', head: true }).eq('slug', slug);
   if (excludeId) query = query.neq('id', excludeId);
   const { count, error } = await query;
-  if (error) return false;
+  if (error) throw new Error(mapDbError(error.message, error.code));
   return (count ?? 0) > 0;
+}
+
+
+/** Fetch only the five most recent records for each dashboard list. */
+export async function fetchRecentProducts(order: 'created_at' | 'updated_at'): Promise<ProductRow[]> {
+  const { data, error } = await requireClient().from('products').select(ROW_COLUMNS).order(order, { ascending: false }).limit(5);
+  if (error) throw new Error(mapDbError(error.message, error.code));
+  return (data ?? []) as ProductRow[];
 }
 
 /** Dashboard counters — real aggregates, never invented numbers. */
@@ -162,25 +170,22 @@ export async function fetchDashboardStats(): Promise<{
   published: number;
   draft: number;
   outOfStock: number;
-  categories: number;
 }> {
   const db = requireClient();
   const head = { count: 'exact' as const, head: true };
-  const [total, published, draft, outOfStock, categories] = await Promise.all([
+  const [total, published, draft, outOfStock] = await Promise.all([
     db.from('products').select('id', head),
     db.from('products').select('id', { ...head }).eq('status', 'published'),
     db.from('products').select('id', { ...head }).eq('status', 'draft'),
     db.from('products').select('id', { ...head }).eq('stock_status', 'out_of_stock'),
-    db.from('categories').select('id', head),
   ]);
-  const firstError = [total, published, draft, outOfStock, categories].find((r) => r.error)?.error;
+  const firstError = [total, published, draft, outOfStock].find((r) => r.error)?.error;
   if (firstError) throw new Error(firstError.message);
   return {
     total: total.count ?? 0,
     published: published.count ?? 0,
     draft: draft.count ?? 0,
     outOfStock: outOfStock.count ?? 0,
-    categories: categories.count ?? 0,
   };
 }
 
@@ -198,5 +203,5 @@ export function mapDbError(message: string, code?: string): string {
   if (/failed to fetch|network/i.test(message)) {
     return 'Could not reach the database. Check your connection and try again.';
   }
-  return message;
+  return 'Something went wrong. Please try again, or check your connection.';
 }

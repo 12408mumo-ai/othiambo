@@ -13,7 +13,7 @@ import {
   Timer,
 } from 'lucide-react';
 import { Badge, EmptyState, ErrorState, PageHeader, Spinner } from '../components/ui/primitives';
-import { fetchDashboardStats, fetchProductRows } from '../lib/products';
+import { fetchDashboardStats, fetchRecentProducts } from '../lib/products';
 import { PUBLIC_SITE_URL } from '../lib/supabase';
 import { formatPrice, formatRelative } from '../lib/format';
 import { STOCK_LABELS, type ProductRow } from '../lib/types';
@@ -23,7 +23,6 @@ interface Stats {
   published: number;
   draft: number;
   outOfStock: number;
-  categories: number;
 }
 
 function ProductMiniRow({ product, action }: { product: ProductRow; action: 'edit' | 'view' }) {
@@ -70,15 +69,12 @@ export default function Dashboard() {
     setLoading(true);
     setError(null);
     try {
-      const [s, rows] = await Promise.all([fetchDashboardStats(), fetchProductRows()]);
+      const [s, added, updated] = await Promise.all([
+        fetchDashboardStats(), fetchRecentProducts('created_at'), fetchRecentProducts('updated_at'),
+      ]);
       setStats(s);
-      setRecentlyAdded([...rows].sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at)).slice(0, 5));
-      setRecentlyUpdated(
-        [...rows].sort((a, b) => +new Date(b.updated_at || b.created_at) - +new Date(a.updated_at || a.created_at)).slice(
-          0,
-          5,
-        ),
-      );
+      setRecentlyAdded(added);
+      setRecentlyUpdated(updated);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'The dashboard data could not be loaded.');
     } finally {
@@ -97,9 +93,8 @@ export default function Dashboard() {
   const cards = [
     { label: 'Total products', value: stats.total, icon: Package, tone: 'bg-navy-50 text-navy-700' },
     { label: 'Published', value: stats.published, icon: PackageCheck, tone: 'bg-emerald-50 text-emerald-700' },
-    { label: 'Drafts', value: stats.draft, icon: FileEdit, tone: 'bg-champagne-50 text-champagne-700' },
+    { label: 'Unpublished', value: stats.draft, icon: FileEdit, tone: 'bg-champagne-50 text-champagne-700' },
     { label: 'Out of stock', value: stats.outOfStock, icon: Boxes, tone: 'bg-red-50 text-red-700' },
-    { label: 'Categories', value: stats.categories, icon: FolderTree, tone: 'bg-slate-100 text-slate-600' },
   ];
 
   return (
@@ -116,7 +111,7 @@ export default function Dashboard() {
       />
 
       {/* Summary cards */}
-      <div className="grid grid-cols-2 gap-3.5 sm:gap-4 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3.5 sm:gap-4 lg:grid-cols-4">
         {cards.map(({ label, value, icon: Icon, tone }) => (
           <div key={label} className="card p-4 sm:p-5">
             <div className="flex items-center justify-between">
@@ -132,7 +127,7 @@ export default function Dashboard() {
       </div>
 
       {/* Quick actions */}
-      <div className="mt-6 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="mt-6 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
         <Link to="/products/new" className="card group flex items-center gap-4 p-5 transition-shadow hover:shadow-[var(--shadow-lift)]">
           <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-navy-900 text-white">
             <PackagePlus size={20} aria-hidden />
@@ -152,6 +147,11 @@ export default function Dashboard() {
             <span className="block text-[13px] text-slate-500">Edit, duplicate, publish or remove.</span>
           </span>
           <ArrowUpRight size={16} className="ml-auto text-slate-300 transition-colors group-hover:text-champagne-500" />
+        </Link>
+        <Link to="/categories" className="card group flex items-center gap-4 p-5 transition-shadow hover:shadow-[var(--shadow-lift)]">
+          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-navy-50 text-navy-700"><FolderTree size={20} aria-hidden /></span>
+          <span><span className="block text-sm font-semibold text-navy-900">Manage categories</span><span className="block text-[13px] text-slate-500">Organise your products.</span></span>
+          <ArrowUpRight size={16} className="ml-auto text-slate-300" />
         </Link>
         <a
           href={PUBLIC_SITE_URL}
