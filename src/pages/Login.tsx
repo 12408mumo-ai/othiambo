@@ -160,7 +160,7 @@ export default function Login() {
           <h1 className="mt-5 font-display text-xl font-semibold text-navy-900">Configuration required</h1>
           <p className="mt-2 text-sm leading-relaxed text-slate-600">
             Set <code className="rounded bg-navy-50 px-1.5 py-0.5 text-xs">VITE_SUPABASE_URL</code> and{' '}
-            <code className="rounded bg-navy-50 px-1.5 py-0.5 text-xs">VITE_SUPABASE_ANON_KEY</code> in the hosting
+            <code className="rounded bg-navy-50 px-1.5 py-0.5 text-xs">VITE_SUPABASE_PUBLISHABLE_KEY</code> (or <code className="rounded bg-navy-50 px-1.5 py-0.5 text-xs">VITE_SUPABASE_ANON_KEY</code>) in the hosting
             environment, then redeploy.
           </p>
         </div>

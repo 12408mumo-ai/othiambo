@@ -1,5 +1,7 @@
 import { requireClient } from './supabase';
 import type { Product, ProductRow } from './types';
+import { dashboardQueryError, mapDbError } from './databaseErrors';
+export { mapDbError } from './databaseErrors';
 
 /** All product columns the app relies on. */
 const PRODUCT_COLUMNS =
@@ -160,7 +162,7 @@ export async function slugTaken(slug: string, excludeId?: string): Promise<boole
 /** Fetch only the five most recent records for each dashboard list. */
 export async function fetchRecentProducts(order: 'created_at' | 'updated_at'): Promise<ProductRow[]> {
   const { data, error } = await requireClient().from('products').select(ROW_COLUMNS).order(order, { ascending: false }).limit(5);
-  if (error) throw new Error(mapDbError(error.message, error.code));
+  if (error) throw dashboardQueryError(order === 'created_at' ? 'Recently added products' : 'Recently updated products', error);
   return (data ?? []) as ProductRow[];
 }
 
@@ -179,29 +181,14 @@ export async function fetchDashboardStats(): Promise<{
     db.from('products').select('id', { ...head }).eq('status', 'draft'),
     db.from('products').select('id', { ...head }).eq('stock_status', 'out_of_stock'),
   ]);
-  const firstError = [total, published, draft, outOfStock].find((r) => r.error)?.error;
-  if (firstError) throw new Error(firstError.message);
+  const results = [total, published, draft, outOfStock];
+  const names = ['Total products', 'Published products', 'Unpublished products', 'Out-of-stock products'];
+  const failedIndex = results.findIndex(result => result.error);
+  if (failedIndex !== -1) throw dashboardQueryError(names[failedIndex], results[failedIndex].error!);
   return {
     total: total.count ?? 0,
     published: published.count ?? 0,
     draft: draft.count ?? 0,
     outOfStock: outOfStock.count ?? 0,
   };
-}
-
-/** Friendlier messages for common Postgres/RLS errors. */
-export function mapDbError(message: string, code?: string): string {
-  if (code === '42501' || /row-level security/i.test(message)) {
-    return 'You are not authorised to perform this action. Sign in with the administrator account.';
-  }
-  if (code === '23505' || /duplicate key/i.test(message)) {
-    return 'That value is already in use. Choose a different name or slug.';
-  }
-  if (code === '23514' || /check constraint/i.test(message)) {
-    return 'The value is not allowed. Check the status and price fields.';
-  }
-  if (/failed to fetch|network/i.test(message)) {
-    return 'Could not reach the database. Check your connection and try again.';
-  }
-  return 'Something went wrong. Please try again, or check your connection.';
 }
