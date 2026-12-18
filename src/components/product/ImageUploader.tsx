@@ -1,7 +1,8 @@
 import { useCallback, useRef, useState, type DragEvent } from 'react';
-import { CheckCircle2, ImagePlus, Loader2, Star, Trash2, UploadCloud, X } from 'lucide-react';
+import { Camera, CheckCircle2, ImagePlus, Loader2, Star, Trash2, UploadCloud, X } from 'lucide-react';
 import { uploadImage, validateImageFile } from '../../lib/upload';
 import { useToast } from '../../context/ToastContext';
+import CameraCapture from '../CameraCapture';
 
 type Folder = 'products' | 'categories' | 'site';
 
@@ -21,6 +22,7 @@ interface ImageUploaderProps {
   label?: string;
   hint?: string;
   max?: number;
+  onUploadingChange?: (uploading: boolean) => void;
 }
 
 /**
@@ -34,11 +36,14 @@ export default function ImageUploader({
   label = 'Product images',
   hint = 'Drag photos here, or browse. The first image is the main photo. JPG, PNG, WebP, AVIF or GIF · up to 8 MB each.',
   max = 8,
+  onUploadingChange,
 }: ImageUploaderProps) {
   const toast = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [pending, setPending] = useState<PendingUpload[]>([]);
+  const uploadingRef = useRef(false);
 
   // Track the latest images array so sequential uploads stay in order.
   const imagesRef = useRef(images);
@@ -48,8 +53,9 @@ export default function ImageUploader({
     async (files: FileList | File[]) => {
       const list = Array.from(files);
       if (list.length === 0) return;
+      if (uploadingRef.current) { toast.info('Please wait for the current images to finish uploading.'); return; }
 
-      const room = max - images.length - pending.length;
+      const room = max - imagesRef.current.length;
       if (room <= 0) {
         toast.error(`You can store up to ${max} images per product.`);
         return;
@@ -59,6 +65,8 @@ export default function ImageUploader({
         toast.info(`Only ${room} more image${room === 1 ? '' : 's'} can be added — the rest were skipped.`);
       }
 
+      uploadingRef.current = true;
+      onUploadingChange?.(true);
       const entries: PendingUpload[] = accepted.map((file) => ({
         id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
         name: file.name,
@@ -82,7 +90,9 @@ export default function ImageUploader({
           const url = await uploadImage(file, folder, (percent) =>
             setPending((current) => current.map((p) => (p.id === entry.id ? { ...p, percent } : p))),
           );
-          onChange([...imagesRef.current, url]);
+          const next = [...imagesRef.current, url];
+          imagesRef.current = next;
+          onChange(next);
           setPending((current) => current.filter((p) => p.id !== entry.id));
           URL.revokeObjectURL(entry.preview);
         } catch (err) {
@@ -90,13 +100,14 @@ export default function ImageUploader({
           setPending((current) =>
             current.map((p) => (p.id === entry.id ? { ...p, percent: 0, error: message } : p)),
           );
-          URL.revokeObjectURL(entry.preview);
           toast.error(message);
         }
       }
+      uploadingRef.current = false;
+      onUploadingChange?.(false);
     },
     // imagesRef keeps the callback fresh without re-creating the loop.
-    [folder, max, onChange, toast], // eslint-disable-line react-hooks/exhaustive-deps
+    [folder, max, onChange, onUploadingChange, toast], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const onDrop = (e: DragEvent<HTMLDivElement>) => {
@@ -166,6 +177,12 @@ export default function ImageUploader({
         />
       </div>
 
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" className="btn-secondary" onClick={() => inputRef.current?.click()}><ImagePlus size={16} /> Choose images</button>
+        <button type="button" className="btn-secondary" onClick={() => setCameraOpen(true)}><Camera size={16} /> Take photo</button>
+        {cameraOpen && <CameraCapture onClose={() => setCameraOpen(false)} onCapture={(photo) => { setCameraOpen(false); void handleFiles([photo]); }} />}
+      </div>
+
       {/* Upload progress */}
       {pending.length > 0 && (
         <ul className="mt-3 space-y-2">
@@ -190,6 +207,7 @@ export default function ImageUploader({
                   {item.error ? 'Failed' : item.percent >= 100 ? 'Done' : `${item.percent}%`}
                 </span>
                 {!item.error && item.percent < 100 && <Loader2 size={14} className="animate-spin text-navy-500" />}
+                {item.error && <button type="button" aria-label={`Dismiss failed upload ${item.name}`} onClick={() => { URL.revokeObjectURL(item.preview); setPending(current => current.filter(p => p.id !== item.id)); }}><X size={16} /></button>}
               </div>
             </li>
           ))}
@@ -207,7 +225,7 @@ export default function ImageUploader({
                   <CheckCircle2 size={10} aria-hidden /> Main
                 </span>
               )}
-              <div className="absolute inset-x-0 bottom-0 flex justify-end gap-1 bg-gradient-to-t from-black/60 to-transparent p-1.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+              <div className="absolute inset-x-0 bottom-0 flex justify-end gap-1 bg-gradient-to-t from-black/60 to-transparent p-1.5 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
                 {index !== 0 && (
                   <button
                     type="button"
@@ -253,6 +271,7 @@ export function SingleImageField({
 }) {
   const toast = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [percent, setPercent] = useState(0);
 
@@ -312,6 +331,11 @@ export function SingleImageField({
               e.target.value = '';
             }}
           />
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button type="button" className="btn-secondary" disabled={busy} onClick={() => inputRef.current?.click()}><ImagePlus size={15} /> Choose image</button>
+            <button type="button" className="btn-secondary" disabled={busy} onClick={() => setCameraOpen(true)}><Camera size={15} /> Take photo</button>
+          </div>
+          {cameraOpen && <CameraCapture onClose={() => setCameraOpen(false)} onCapture={(photo) => { setCameraOpen(false); void handleFile(photo); }} />}
           <p className="field-hint">JPG, PNG, WebP or GIF · up to 8 MB.</p>
           {value && (
             <button

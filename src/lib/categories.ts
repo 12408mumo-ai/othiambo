@@ -38,7 +38,7 @@ export async function updateCategory(id: string, draft: Partial<CategoryDraft>):
 
 export async function deleteCategory(id: string): Promise<void> {
   const db = requireClient();
-  const { error } = await db.from('categories').delete().eq('id', id);
+  const { error } = await db.from('categories').delete().eq('id', id).select('id').single();
   if (error) throw new Error(mapDbError(error.message, error.code));
 }
 

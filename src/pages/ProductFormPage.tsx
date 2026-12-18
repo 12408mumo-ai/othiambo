@@ -51,7 +51,7 @@ const EMPTY: FormState = {
 
 const STOCK_OPTIONS: { value: StockStatus; label: string; hint: string }[] = [
   { value: 'in_stock', label: 'In Stock', hint: 'Ready to sell and deliver.' },
-  { value: 'out_of_stock', label: 'Out of Stock', hint: 'Hidden from orders until restocked.' },
+  { value: 'out_of_stock', label: 'Out of Stock', hint: 'Mark this item as unavailable.' },
   { value: 'available_on_request', label: 'Available on Request', hint: 'Customers can enquire to order.' },
 ];
 
@@ -95,6 +95,7 @@ export default function ProductFormPage({ mode }: Props) {
   const [loading, setLoading] = useState(mode === 'edit');
   const [loadError, setLoadError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Errors>({});
+  const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState<'draft' | 'publish' | 'keep' | null>(null);
   const [existing, setExisting] = useState<Product | null>(null);
 
@@ -170,12 +171,13 @@ export default function ProductFormPage({ mode }: Props) {
       short_description: form.short_description.trim() || null,
       image_url: form.images[0] ?? '',
       images: form.images,
-      variants: form.variants.filter((v) => v.name.trim() && v.options.some((o) => o.trim())),
+      variants: form.variants.filter((v) => v.name.trim() && v.options.some((o) => o.trim())).map(v => ({ name: v.name.trim(), options: [...new Set(v.options.map(o => o.trim()).filter(Boolean))] })),
       stock_status: form.stock_status,
     };
   }, [form]);
 
   const submit = async (intent: 'draft' | 'publish' | 'keep') => {
+    if (saving || uploading) { if (uploading) toast.info('Please wait for your images to finish uploading.'); return; }
     const validation = validate(form);
     if (Object.keys(validation).length > 0) {
       setErrors(validation);
@@ -199,7 +201,7 @@ export default function ProductFormPage({ mode }: Props) {
         await recordSecurityEvent('product_created', { product: created.title, status });
         toast.success(
           status === 'published'
-            ? `“${created.title}” is now live on the website.`
+            ? `“${created.title}” published successfully.`
             : `“${created.title}” saved as a draft.`,
         );
       } else if (existing) {
@@ -209,7 +211,7 @@ export default function ProductFormPage({ mode }: Props) {
         await recordSecurityEvent('product_updated', { product: updated.title, status });
         toast.success(
           intent === 'publish' && status === 'published' && existing.status === 'draft'
-            ? `“${updated.title}” is now live on the website.`
+            ? `“${updated.title}” published successfully.`
             : `“${updated.title}” saved.`,
         );
       }
@@ -240,7 +242,7 @@ export default function ProductFormPage({ mode }: Props) {
         subtitle={
           mode === 'create'
             ? 'Fill in the details below — you can save a draft and publish whenever you are ready.'
-            : 'Changes appear on the public website as soon as you save.'
+            : 'Update only the details you need to change.'
         }
         actions={
           <Link to="/products" className="btn-secondary">
@@ -418,7 +420,8 @@ export default function ProductFormPage({ mode }: Props) {
               Product images
             </h2>
             <div className="mt-4">
-              <ImageUploader images={form.images} onChange={(imgs) => set('images', imgs)} folder="products" />
+              <ImageUploader images={form.images} onChange={(imgs) => set('images', imgs)} folder="products" onUploadingChange={setUploading} />
+              {uploading && <p className="field-hint">Please wait until your photos finish uploading before saving.</p>}
             </div>
           </section>
 
@@ -471,15 +474,12 @@ export default function ProductFormPage({ mode }: Props) {
                           className="field-input"
                           placeholder="Options separated by commas (e.g. 4×6, 5×6, 6×6)"
                           aria-label={`Variant ${index + 1} options`}
-                          value={variant.options.join(', ')}
+                          value={variant.options.join(',')}
                           onChange={(e) => {
                             const next = [...form.variants];
                             next[index] = {
                               ...variant,
-                              options: e.target.value
-                                .split(',')
-                                .map((o) => o.trim())
-                                .filter((o, i, arr) => o && arr.indexOf(o) === i),
+                              options: e.target.value.split(','),
                             };
                             set('variants', next);
                           }}
@@ -555,7 +555,7 @@ export default function ProductFormPage({ mode }: Props) {
                   <button
                     type="submit"
                     className="btn-primary w-full py-3!"
-                    disabled={saving !== null}
+                    disabled={saving !== null || uploading}
                     onClick={() => setSaving('draft')}
                   >
                     {saving === 'draft' ? 'Saving…' : (
@@ -567,7 +567,7 @@ export default function ProductFormPage({ mode }: Props) {
                   <button
                     type="button"
                     className="btn-gold w-full py-3!"
-                    disabled={saving !== null}
+                    disabled={saving !== null || uploading}
                     onClick={() => void submit('publish')}
                   >
                     {saving === 'publish' ? 'Publishing…' : (
@@ -582,7 +582,7 @@ export default function ProductFormPage({ mode }: Props) {
                   <button
                     type="submit"
                     className="btn-primary w-full py-3!"
-                    disabled={saving !== null}
+                    disabled={saving !== null || uploading}
                     onClick={() => setSaving('keep')}
                   >
                     {saving === 'keep' ? 'Saving…' : (
@@ -594,7 +594,7 @@ export default function ProductFormPage({ mode }: Props) {
                   <button
                     type="button"
                     className={isPublished ? 'btn-secondary w-full py-3!' : 'btn-gold w-full py-3!'}
-                    disabled={saving !== null}
+                    disabled={saving !== null || uploading}
                     onClick={() => void submit(isPublished ? 'draft' : 'publish')}
                   >
                     {saving === (isPublished ? 'draft' : 'publish')

@@ -213,8 +213,8 @@ export default function Products() {
           });
           toast.success(
             next === 'published'
-              ? `“${product.title}” is now live on the website.`
-              : `“${product.title}” removed from the public catalogue.`,
+              ? `“${product.title}” published successfully.`
+              : `“${product.title}” moved to drafts.`,
           );
         } catch (err) {
           toast.error(err instanceof Error ? err.message : 'Could not update the product.');
@@ -377,7 +377,7 @@ export default function Products() {
       ) : (
         <>
           {/* Desktop table */}
-          <div className="card hidden overflow-visible md:block">
+          <div className="card hidden overflow-visible xl:block">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-line text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
@@ -439,6 +439,8 @@ export default function Products() {
                         >
                           {busyId === p.id ? '…' : p.status === 'published' ? 'Unpublish' : 'Publish'}
                         </button>
+                        <Link className="btn-ghost px-2! py-1.5! text-xs" to={`/products/${p.id}/edit`}>Edit</Link>
+                        <button type="button" className="btn-ghost px-2! py-1.5! text-xs text-red-600!" onClick={() => void handleAction('delete', p)}>Delete</button>
                         <RowMenu product={p} onAction={(a, prod) => void handleAction(a, prod)} />
                       </div>
                     </td>
@@ -449,7 +451,7 @@ export default function Products() {
           </div>
 
           {/* Mobile cards */}
-          <div className="space-y-3 md:hidden">
+          <div className="space-y-3 xl:hidden">
             {filtered.map((p) => (
               <div key={p.id} className="card p-4">
                 <div className="flex gap-3.5">
@@ -476,6 +478,11 @@ export default function Products() {
                       </Badge>
                     </div>
                   </div>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+                  <Link className="btn-secondary px-3! py-1.5! text-xs!" to={`/products/${p.id}/edit`}>Edit</Link>
+                  <button type="button" className="btn-secondary px-3! py-1.5! text-xs!" disabled={busyId === p.id} onClick={() => void handleAction('toggle', p)}>{p.status === 'published' ? 'Unpublish' : 'Publish'}</button>
+                  <button type="button" className="btn-ghost ml-auto text-red-600!" onClick={() => void handleAction('delete', p)}>Delete</button>
                 </div>
               </div>
             ))}

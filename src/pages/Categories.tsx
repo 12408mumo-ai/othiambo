@@ -139,11 +139,7 @@ export default function Categories() {
       await deleteCategory(category.id);
       await recordSecurityEvent('category_deleted', { category: category.name });
       setToDelete({ category: null, busy: false });
-      toast.success(
-        used > 0
-          ? `Category “${category.name}” deleted. ${used} product${used === 1 ? '' : 's'} still ${used === 1 ? 'uses' : 'use'} it — update ${used === 1 ? 'its' : 'their'} category when convenient.`
-          : `Category “${category.name}” deleted.`,
-      );
+      toast.success(`Category “${category.name}” deleted.`);
       await load();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not delete the category.');
@@ -352,8 +348,7 @@ export default function Categories() {
         confirmLabel="Delete category"
         message={
           <>
-            <strong>“{toDelete.category?.name}”</strong> will be removed. Products currently using it keep their category
-            name — you can reassign them afterwards. This cannot be undone.
+            <strong>“{toDelete.category?.name}”</strong> will be removed. Reassign any products in this category before deleting it. This cannot be undone.
           </>
         }
         onConfirm={() => void confirmDelete()}

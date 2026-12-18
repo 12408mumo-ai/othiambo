@@ -6,7 +6,6 @@ import {
   LogOut,
   Menu,
   Package,
-  PackagePlus,
   FolderTree,
   Boxes,
   Home,
@@ -30,7 +29,6 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/products', label: 'Products', icon: Package },
-  { to: '/products/new', label: 'Add Product', icon: PackagePlus },
   { to: '/categories', label: 'Categories', icon: FolderTree },
   { to: '/stock', label: 'Stock Management', icon: Boxes },
   { to: '/homepage', label: 'Homepage Content', icon: Home },
