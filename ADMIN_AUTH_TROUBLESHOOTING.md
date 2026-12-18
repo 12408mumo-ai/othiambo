@@ -1,6 +1,6 @@
 # Administrator access troubleshooting
 
-The app uses `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` at **build time**. Check the Vercel environment scope for the actual deployment (Production or Preview), confirm the URL's project reference matches the Supabase Dashboard project, and redeploy after any change. Never publish a service-role/secret key, access token, or password. A successful login alone does not prove that the deployment uses the intended project.
+The app uses `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` (or the legacy `VITE_SUPABASE_ANON_KEY`) at **build time**. Check the Vercel environment scope for the actual deployment (Production or Preview), confirm the URL's project reference matches the Supabase Dashboard project, and redeploy after any change. Never publish a service-role/secret key, access token, or password. A successful login alone does not prove that the deployment uses the intended project.
 
 After password sign-in, the protected route verifies the current user with `auth.getUser()`, checks MFA assurance, and selects `user_id, role` from `public.admin_users` where `user_id` is the verified user's ID. It allows `admin` and `super_admin`. It does not use an email allowlist. A missing row and an RLS-hidden row are indistinguishable to the client: both are denied. Query failures have a different, retryable message. Access is denied while verification is pending or when the session token changes.
 

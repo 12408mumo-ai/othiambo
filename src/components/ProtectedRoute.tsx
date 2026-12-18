@@ -45,7 +45,7 @@ export default function ProtectedRoute() {
           <p className="mt-2 text-sm leading-relaxed text-slate-600">
             This deployment is missing its Supabase environment variables. Set{' '}
             <code className="rounded bg-navy-50 px-1.5 py-0.5 text-xs">VITE_SUPABASE_URL</code> and{' '}
-            <code className="rounded bg-navy-50 px-1.5 py-0.5 text-xs">VITE_SUPABASE_ANON_KEY</code> in the hosting
+            <code className="rounded bg-navy-50 px-1.5 py-0.5 text-xs">VITE_SUPABASE_PUBLISHABLE_KEY</code> (or <code className="rounded bg-navy-50 px-1.5 py-0.5 text-xs">VITE_SUPABASE_ANON_KEY</code>) in the hosting
             environment (Vercel → Project → Settings → Environment Variables), then redeploy.
           </p>
         </div>
