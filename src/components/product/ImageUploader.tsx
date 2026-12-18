@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState, type DragEvent } from 'react';
-import { CheckCircle2, ImagePlus, Loader2, Star, Trash2, UploadCloud, X } from 'lucide-react';
+import { Camera, CheckCircle2, ImagePlus, Loader2, Star, Trash2, UploadCloud, X } from 'lucide-react';
 import { uploadImage, validateImageFile } from '../../lib/upload';
 import { useToast } from '../../context/ToastContext';
 
@@ -37,6 +37,7 @@ export default function ImageUploader({
 }: ImageUploaderProps) {
   const toast = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [pending, setPending] = useState<PendingUpload[]>([]);
 
@@ -166,6 +167,12 @@ export default function ImageUploader({
         />
       </div>
 
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" className="btn-secondary" onClick={() => inputRef.current?.click()}><ImagePlus size={16} /> Choose images</button>
+        <button type="button" className="btn-secondary" onClick={() => cameraRef.current?.click()}><Camera size={16} /> Take photo</button>
+        <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" aria-label="Take a product photo" onChange={(e) => { if (e.target.files) void handleFiles(e.target.files); e.target.value = ''; }} />
+      </div>
+
       {/* Upload progress */}
       {pending.length > 0 && (
         <ul className="mt-3 space-y-2">
@@ -253,6 +260,7 @@ export function SingleImageField({
 }) {
   const toast = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [percent, setPercent] = useState(0);
 
@@ -312,6 +320,11 @@ export function SingleImageField({
               e.target.value = '';
             }}
           />
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button type="button" className="btn-secondary" disabled={busy} onClick={() => inputRef.current?.click()}><ImagePlus size={15} /> Choose image</button>
+            <button type="button" className="btn-secondary" disabled={busy} onClick={() => cameraRef.current?.click()}><Camera size={15} /> Take photo</button>
+          </div>
+          <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" aria-label={`Take a photo for ${label}`} onChange={(e) => { const file = e.target.files?.[0]; if (file) void handleFile(file); e.target.value = ''; }} />
           <p className="field-hint">JPG, PNG, WebP or GIF · up to 8 MB.</p>
           {value && (
             <button
