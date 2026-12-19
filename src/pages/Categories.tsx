@@ -108,7 +108,7 @@ export default function Categories() {
         visible: form.visible,
       };
 
-      if (editor.mode === 'edit' && editor.category && editor.category.name !== payload.name && await countProductsInCategory(editor.category.name) > 0) {
+      if (editor.mode === 'edit' && editor.category && editor.category.name !== payload.name && await countProductsInCategory(editor.category.id) > 0) {
         throw new Error('Reassign products in this category before renaming it.');
       }
       if (editor.mode === 'create') {
@@ -134,7 +134,7 @@ export default function Categories() {
     if (!category) return;
     setToDelete((s) => ({ ...s, busy: true }));
     try {
-      const used = await countProductsInCategory(category.name);
+      const used = await countProductsInCategory(category.id);
       if (used > 0) throw new Error('Reassign products in this category before deleting it.');
       await deleteCategory(category.id);
       await recordSecurityEvent('category_deleted', { category: category.name });

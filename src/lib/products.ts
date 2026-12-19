@@ -5,58 +5,82 @@ export { mapDbError } from './databaseErrors';
 
 /** All product columns the app relies on. */
 const PRODUCT_COLUMNS =
-  'id, title, slug, category, price, original_price, description, short_description, image_url, images, variants, status, stock_status, created_at, updated_at';
+  '*'; // Full records may contain optional fields; do not select unverified columns by name.
 
 const ROW_COLUMNS =
-  'id, title, slug, category, price, original_price, image_url, status, stock_status, created_at, updated_at';
+  'id, title, slug, category_id, price, original_price, main_image_path, status, stock_status, created_at, updated_at';
 
-/** Convert a DB row (jsonb may arrive as a string) into a typed Product. */
-export function normaliseProduct(raw: Record<string, unknown>): Product {
-  const parseJson = (value: unknown, fallback: unknown) => {
-    if (value == null) return fallback;
-    if (typeof value === 'string') {
-      try {
-        return JSON.parse(value);
-      } catch {
-        return fallback;
-      }
-    }
-    return value;
-  };
+/** Resolve category names separately: the live foreign-key constraint name is not yet verified. */
+async function categoryNames(): Promise<Map<string, string>> {
+  const { data, error } = await requireClient().from('categories').select('id, name');
+  if (error) throw dashboardQueryError('Product categories', error);
+  return new Map((data ?? []).map((category) => [String(category.id), category.name]));
+}
+
+async function categoryId(name: string): Promise<string> {
+  const { data, error } = await requireClient().from('categories').select('id').eq('name', name).single();
+  if (error) throw dashboardQueryError('Resolve product category', error);
+  return String(data.id);
+}
+
+function imageUrl(path: unknown): string {
+  if (typeof path !== 'string' || !path) return '';
+  if (/^(https?:|data:|blob:)/i.test(path)) return path;
+  return requireClient().storage.from('product-images').getPublicUrl(path).data.publicUrl;
+}
+
+function imagePath(url: string): string {
+  // Only turn URLs from this configured bucket into paths; keep external URLs intact.
+  const base = requireClient().storage.from('product-images').getPublicUrl('').data.publicUrl;
+  if (url.startsWith(base)) return decodeURIComponent(url.slice(base.length).split('?')[0]);
+  return url;
+}
+
+function parseArray(value: unknown): unknown[] {
+  if (Array.isArray(value)) return value;
+  if (typeof value === 'string') {
+    try { const parsed: unknown = JSON.parse(value); return Array.isArray(parsed) ? parsed : []; } catch { return []; }
+  }
+  return [];
+}
+
+/** Map database fields to the existing UI model. */
+export function normaliseProduct(raw: Record<string, unknown>, categories: Map<string, string> = new Map()): Product {
+  const main = imageUrl(raw.main_image_path);
+  const gallery = parseArray(raw.gallery_image_paths).map(imageUrl).filter(Boolean);
   return {
     ...(raw as unknown as Product),
-    images: (parseJson(raw.images, []) as string[]) ?? [],
-    variants: (parseJson(raw.variants, []) as Product['variants']) ?? [],
+    category: categories.get(String(raw.category_id)) ?? '',
+    image_url: main,
+    images: gallery.length ? gallery : main ? [main] : [],
+    variants: parseArray(raw.variants) as Product['variants'],
     price: Number(raw.price ?? 0),
     original_price: raw.original_price == null ? null : Number(raw.original_price),
   };
 }
 
+async function mapRows(data: Record<string, unknown>[]): Promise<Product[]> {
+  if (!data.length) return [];
+  const categories = await categoryNames();
+  return data.map((row) => normaliseProduct(row, categories));
+}
+
 export async function fetchProducts(): Promise<Product[]> {
-  const db = requireClient();
-  const { data, error } = await db
-    .from('products')
-    .select(PRODUCT_COLUMNS)
-    .order('created_at', { ascending: false });
-  if (error) throw new Error(error.message);
-  return ((data ?? []) as Record<string, unknown>[]).map(normaliseProduct);
+  const { data, error } = await requireClient().from('products').select(PRODUCT_COLUMNS).order('created_at', { ascending: false });
+  if (error) throw dashboardQueryError('Products', error);
+  return mapRows((data ?? []) as Record<string, unknown>[]);
 }
 
 export async function fetchProductRows(): Promise<ProductRow[]> {
-  const db = requireClient();
-  const { data, error } = await db
-    .from('products')
-    .select(ROW_COLUMNS)
-    .order('created_at', { ascending: false });
-  if (error) throw new Error(error.message);
-  return (data ?? []) as ProductRow[];
+  const { data, error } = await requireClient().from('products').select(ROW_COLUMNS).order('created_at', { ascending: false });
+  if (error) throw dashboardQueryError('Product list', error);
+  return mapRows((data ?? []) as Record<string, unknown>[]);
 }
 
 export async function fetchProduct(id: string): Promise<Product | null> {
-  const db = requireClient();
-  const { data, error } = await db.from('products').select(PRODUCT_COLUMNS).eq('id', id).maybeSingle();
-  if (error) throw new Error(error.message);
-  return data ? normaliseProduct(data as Record<string, unknown>) : null;
+  const { data, error } = await requireClient().from('products').select(PRODUCT_COLUMNS).eq('id', id).maybeSingle();
+  if (error) throw dashboardQueryError('Product detail', error);
+  return data ? (await mapRows([data as Record<string, unknown>]))[0] : null;
 }
 
 export interface ProductDraft {
@@ -73,15 +97,26 @@ export interface ProductDraft {
   stock_status: Product['stock_status'];
 }
 
+/** Translate only provided UI fields so partial updates do not overwrite other data. */
+async function productPayload(draft: Partial<ProductDraft> & { status?: Product['status'] }): Promise<Record<string, unknown>> {
+  const { category, image_url, images, ...other } = draft;
+  const payload: Record<string, unknown> = { ...other };
+  if (category !== undefined) payload.category_id = await categoryId(category);
+  if (image_url !== undefined) payload.main_image_path = imagePath(image_url);
+  if (images !== undefined) payload.gallery_image_paths = images.map(imagePath);
+  return payload;
+}
+
 export async function createProduct(draft: ProductDraft, status: Product['status']): Promise<Product> {
   const db = requireClient();
   const { data, error } = await db
     .from('products')
-    .insert({ ...draft, status })
+    .insert(await productPayload({ ...draft, status }))
     .select(PRODUCT_COLUMNS)
     .single();
   if (error) throw new Error(mapDbError(error.message, error.code));
-  return normaliseProduct(data as Record<string, unknown>);
+  const row = data as Record<string, unknown>;
+  return normaliseProduct(row, new Map([[String(row.category_id), draft.category ?? '']]));
 }
 
 export async function updateProduct(
@@ -91,12 +126,13 @@ export async function updateProduct(
   const db = requireClient();
   const { data, error } = await db
     .from('products')
-    .update(draft)
+    .update(await productPayload(draft))
     .eq('id', id)
     .select(PRODUCT_COLUMNS)
     .single();
   if (error) throw new Error(mapDbError(error.message, error.code));
-  return normaliseProduct(data as Record<string, unknown>);
+  const row = data as Record<string, unknown>;
+  return normaliseProduct(row, new Map([[String(row.category_id), draft.category ?? '']]));
 }
 
 export async function setProductStatus(id: string, status: Product['status']): Promise<void> {
@@ -163,7 +199,7 @@ export async function slugTaken(slug: string, excludeId?: string): Promise<boole
 export async function fetchRecentProducts(order: 'created_at' | 'updated_at'): Promise<ProductRow[]> {
   const { data, error } = await requireClient().from('products').select(ROW_COLUMNS).order(order, { ascending: false }).limit(5);
   if (error) throw dashboardQueryError(order === 'created_at' ? 'Recently added products' : 'Recently updated products', error);
-  return (data ?? []) as ProductRow[];
+  return mapRows((data ?? []) as Record<string, unknown>[]);
 }
 
 /** Dashboard counters — real aggregates, never invented numbers. */
