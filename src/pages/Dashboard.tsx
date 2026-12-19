@@ -97,7 +97,12 @@ export default function Dashboard() {
 
   return (
     <>
-      <PageHeader
+      <div className="mb-5 sm:hidden">
+        <p className="text-xs font-semibold tracking-widest text-champagne-600 uppercase">RAFNA INVESTMENTS</p>
+        <h1 className="mt-1 font-display text-2xl font-semibold text-navy-900">Welcome back</h1>
+        <p className="mt-1 text-sm text-slate-500">Here is your catalogue overview.</p>
+      </div>
+      <div className="hidden sm:block"><PageHeader
         title="Dashboard"
         subtitle="Everything happening across the RAFNA INVESTMENTS catalogue."
         actions={
@@ -106,26 +111,28 @@ export default function Dashboard() {
             View Live Website
           </a>
         }
-      />
+      /></div>
 
       {/* Summary cards */}
       <div className="grid grid-cols-2 gap-3.5 sm:gap-4 lg:grid-cols-4">
         {cards.map(({ label, value, icon: Icon, tone }) => (
-          <div key={label} className="card p-4 sm:p-5">
+          <div key={label} className="card p-3 sm:p-5">
             <div className="flex items-center justify-between">
               <span className={`flex h-9 w-9 items-center justify-center rounded-lg ${tone}`}>
                 <Icon size={17} aria-hidden />
               </span>
               {label === 'Out of stock' && value > 0 && <Badge tone="red">Action needed</Badge>}
             </div>
-            <p className="mt-3.5 font-display text-3xl font-semibold text-navy-900">{value}</p>
+            <p className="mt-2 font-display text-2xl font-semibold text-navy-900 sm:mt-3.5 sm:text-3xl">{value}</p>
             <p className="mt-0.5 text-[13px] text-slate-500">{label}</p>
           </div>
         ))}
       </div>
 
-      {/* Quick actions */}
-      <div className="mt-6 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+      <Link to="/products/new" className="btn-primary mt-5 flex min-h-12 w-full sm:hidden"><PackagePlus size={18} /> Add Product</Link>
+
+      {/* Quick actions remain available on larger layouts and via mobile navigation. */}
+      <div className="mt-6 hidden gap-3.5 sm:grid sm:grid-cols-2 lg:grid-cols-4">
         <Link to="/products/new" className="card group flex items-center gap-4 p-5 transition-shadow hover:shadow-[var(--shadow-lift)]">
           <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-navy-900 text-white">
             <PackagePlus size={20} aria-hidden />
@@ -170,7 +177,7 @@ export default function Dashboard() {
 
       {/* Recent activity */}
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
-        <section className="card overflow-hidden">
+        <section className="card hidden overflow-hidden sm:block">
           <div className="flex items-center justify-between border-b border-line px-4 py-3.5">
             <h2 className="section-title">Recently added</h2>
             <Link to="/products" className="text-sm font-medium text-navy-600 hover:text-champagne-600">
@@ -201,7 +208,7 @@ export default function Dashboard() {
 
         <section className="card overflow-hidden">
           <div className="flex items-center justify-between border-b border-line px-4 py-3.5">
-            <h2 className="section-title">Recently updated</h2>
+            <h2 className="section-title"><span className="sm:hidden">Recent activity</span><span className="hidden sm:inline">Recently updated</span></h2>
             <span className="flex items-center gap-1.5 text-xs text-slate-400">
               <Timer size={13} aria-hidden />
               Latest changes
@@ -220,6 +227,11 @@ export default function Dashboard() {
           )}
         </section>
       </div>
+
+      <details className="card mt-4 sm:hidden">
+        <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-navy-800">Recently added products</summary>
+        {recentlyAdded.length ? <ul className="divide-y divide-line border-t border-line">{recentlyAdded.map((product) => <ProductMiniRow key={product.id} product={product} action="view" />)}</ul> : <p className="px-4 pb-4 text-sm text-slate-500">No products yet.</p>}
+      </details>
 
       {/* Stock alert */}
       {stats.outOfStock > 0 && (
