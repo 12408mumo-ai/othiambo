@@ -16,7 +16,12 @@ export async function checkAdminAccess(client: SupabaseClient, expectedUserId: s
 
     const { data: assurance, error: assuranceError } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
     if (assuranceError || !assurance) return 'error';
-    if (assurance.currentLevel !== 'aal2') return 'challenge';
+    if (assurance.currentLevel === 'aal1') {
+      const { data: factors, error: factorsError } = await client.auth.mfa.listFactors();
+      if (factorsError || !factors || !Array.isArray(factors.all)) return 'error';
+      if (factors.all.some(factor => factor.status === 'verified') || assurance.nextLevel === 'aal2') return 'challenge';
+      if (assurance.nextLevel !== 'aal1') return 'error';
+    } else if (assurance.currentLevel !== 'aal2') return 'error';
 
     const { data: membership, error: membershipError } = await client
       .from('admin_users')
