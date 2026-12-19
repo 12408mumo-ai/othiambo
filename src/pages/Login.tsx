@@ -1,368 +1,117 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ArrowRight, Eye, EyeOff, KeyRound, LockKeyhole, Mail, ShieldCheck } from 'lucide-react';
 import Logo from '../components/Logo';
-import { authErrorMessage, useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/AuthContext';
+import { checkAdminAccess } from '../lib/adminAuthorization';
 import { requireClient } from '../lib/supabase';
-import { recordSecurityEvent } from '../lib/security';
 
-type Step = 'credentials' | 'mfa';
+type Step = 'credentials' | 'checking' | 'enroll' | 'verify' | 'blocked';
 
-/** Dedicated administrator login page at /login. */
+/** Secrets are held only in component memory and never included in URLs or logs. */
 export default function Login() {
-  const { session, initialising, configured, signIn } = useAuth();
+  const { session, initialising, configured, signIn, signOut } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-
   const [step, setStep] = useState<Step>('credentials');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(true);
-  const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  // MFA state
-  const [factorId, setFactorId] = useState<string | null>(null);
-  const [challengeId, setChallengeId] = useState<string | null>(null);
+  const [error, setError] = useState('');
   const [code, setCode] = useState('');
-  const codeRef = useRef<HTMLInputElement>(null);
-
-  const from = (location.state as { from?: string } | null)?.from ?? '/dashboard';
-
-  useEffect(() => {
-    if (step === 'mfa') codeRef.current?.focus();
-  }, [step]);
+  const [factorId, setFactorId] = useState('');
+  const [enrollment, setEnrollment] = useState<{id: string; qr: string; secret: string} | null>(null);
+  const from = (location.state as {from?: string} | null)?.from ?? '/dashboard';
 
   useEffect(() => {
-    if (initialising || !session || busy || step !== 'credentials') return;
+    if (initialising || !session) return;
     let cancelled = false;
+    const db = requireClient();
+    setStep('checking'); setError(''); setEnrollment(null); setCode('');
     void (async () => {
       try {
-        const { data, error } = await requireClient().auth.mfa.getAuthenticatorAssuranceLevel();
-        if (error) throw error;
-        if (cancelled) return;
-        if (data.nextLevel === 'aal2' && data.currentLevel !== 'aal2') {
-          const result = await requireClient().auth.mfa.listFactors();
-          if (result.error) throw result.error;
-          const factor = result.data.totp[0];
-          if (!factor) throw new Error('Authenticator factor unavailable.');
-          const challenge = await requireClient().auth.mfa.challenge({ factorId: factor.id });
-          if (challenge.error) throw challenge.error;
-          if (!cancelled) { setFactorId(factor.id); setChallengeId(challenge.data.id); setStep('mfa'); }
-        } else navigate(from, { replace: true });
-      } catch (err) { if (!cancelled) setError(authErrorMessage(err)); }
-    })();
-    return () => { cancelled = true; };
-  }, [initialising, session, busy, step, from, navigate]);
-
-  const startMfaChallenge = async (fid: string) => {
-    const db = requireClient();
-    const { data, error } = await db.auth.mfa.challenge({ factorId: fid });
-    if (error) throw error;
-    setFactorId(fid);
-    setChallengeId(data.id);
-    setStep('mfa');
-  };
-
-  const handleCredentials = async (e: FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setInfo(null);
-    if (!email.trim() || !password) {
-      setError('Enter your email and password to continue.');
-      return;
-    }
-    setBusy(true);
-    try {
-      await signIn(email, password, remember);
-
-      // If an authenticator-app factor is enrolled, require the 6-digit code
-      // before entering the dashboard (two-factor authentication).
-      const db = requireClient();
-      const { data: factors, error: factorsError } = await db.auth.mfa.listFactors();
-      if (factorsError) throw factorsError;
-      const verified = factors.all.find((f) => f.factor_type === 'totp' && f.status === 'verified');
-      if (verified) {
-        await startMfaChallenge(verified.id);
-      } else {
-        navigate(from, { replace: true });
-      }
-    } catch (err) {
-      setError(authErrorMessage(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleMfa = async (e: FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    if (!code.trim() || code.trim().length < 6) {
-      setError('Enter the 6-digit code from your authenticator app.');
-      return;
-    }
-    if (!factorId || !challengeId) {
-      setError('The security challenge expired. Please sign in again.');
-      setStep('credentials');
-      return;
-    }
-    setBusy(true);
-    try {
-      const db = requireClient();
-      const { error } = await db.auth.mfa.verify({ factorId, challengeId, code: code.trim() });
-      if (error) {
-        if (error.code === 'mfa_challenge_expired') {
-          await startMfaChallenge(factorId);
-          setError('That code expired. A new code was requested — try again.');
+        const { data: identity, error: identityError } = await db.auth.getUser();
+        if (identityError || !identity.user || identity.user.id !== session.user.id) throw new Error('identity');
+        // Check membership before allowing a customer to enroll through the admin UI.
+        const { data: member, error: membershipError } = await db.from('admin_users').select('user_id, role').eq('user_id', identity.user.id).maybeSingle();
+        if (membershipError || !member || member.user_id !== identity.user.id || !['admin', 'super_admin'].includes(member.role)) throw new Error('membership');
+        const { data: assurance, error: assuranceError } = await db.auth.mfa.getAuthenticatorAssuranceLevel();
+        if (assuranceError || !assurance) throw new Error('assurance');
+        if (assurance.currentLevel === 'aal2') {
+          if (await checkAdminAccess(db, identity.user.id) !== 'allowed') throw new Error('authorization');
+          if (!cancelled) navigate(from.startsWith('/') && !from.startsWith('//') ? from : '/dashboard', { replace: true });
           return;
         }
-        throw error;
+        const { data: factors, error: factorsError } = await db.auth.mfa.listFactors();
+        if (factorsError || !factors) throw new Error('factors');
+        const factor = factors.all.find(f => f.factor_type === 'totp' && f.status === 'verified');
+        if (!cancelled) { setFactorId(factor?.id ?? ''); setStep(factor ? 'verify' : 'enroll'); }
+      } catch {
+        if (!cancelled) { setError('Unable to verify administrator access or MFA status. Check your connection and account permissions, then try again.'); setStep('blocked'); }
       }
-      await recordSecurityEvent('mfa_verified', undefined, email);
-      navigate(from, { replace: true });
-    } catch (err) {
-      setError(authErrorMessage(err));
-      setCode('');
-    } finally {
-      setBusy(false);
-    }
-  };
+    })();
+    return () => { cancelled = true; };
+  }, [initialising, session?.access_token, session?.user.id, from, navigate]);
 
-  const sendReset = async () => {
-    setError(null);
-    setInfo(null);
-    if (!email.trim()) {
-      setError('Enter your email address first, then request a reset link.');
-      return;
-    }
+  const login = async (event: FormEvent) => {
+    event.preventDefault(); setError(''); setBusy(true);
+    try { await signIn(email, password, remember); setPassword(''); }
+    catch { setError('Sign-in failed. Check your credentials and connection, then try again.'); }
+    finally { setBusy(false); }
+  };
+  const resetPassword = async () => {
+    if (!email.trim()) { setError('Enter your email address to request a reset link.'); return; }
+    setBusy(true); setError('');
+    try {
+      const { error: resetError } = await requireClient().auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/login` });
+      if (resetError) throw resetError;
+      setError('If the account is eligible, a password reset link will be sent.');
+    } catch { setError('Could not request a reset link. Try again later.'); }
+    finally { setBusy(false); }
+  };
+  const enroll = async () => {
+    setBusy(true); setError('');
+    try {
+      const { data, error: err } = await requireClient().auth.mfa.enroll({ factorType: 'totp' });
+      if (err || !data?.totp?.qr_code || !data.totp.secret) throw new Error('enrollment');
+      setEnrollment({ id: data.id, qr: data.totp.qr_code, secret: data.totp.secret });
+    } catch { setError('Could not start enrollment. Please try again or contact an administrator.'); }
+    finally { setBusy(false); }
+  };
+  const verify = async (event: FormEvent) => {
+    event.preventDefault(); setError('');
+    if (!/^\d{6}$/.test(code)) { setError('Enter the six-digit authenticator code.'); return; }
+    const id = step === 'enroll' ? enrollment?.id : factorId;
+    if (!id) { setError('Start authenticator setup first.'); return; }
     setBusy(true);
     try {
       const db = requireClient();
-      const { error } = await db.auth.resetPasswordForEmail(email.trim(), {
-        redirectTo: `${window.location.origin}/login`,
-      });
-      if (error) throw error;
-      setInfo('Password reset link sent. Check your inbox and follow the link to set a new password.');
-    } catch (err) {
-      setError(authErrorMessage(err));
-    } finally {
-      setBusy(false);
-    }
+      // Start a fresh challenge on every attempt, including after expiration.
+      const { data: challenge, error: challengeError } = await db.auth.mfa.challenge({ factorId: id });
+      if (challengeError || !challenge) throw new Error('challenge');
+      const { error: verifyError } = await db.auth.mfa.verify({ factorId: id, challengeId: challenge.id, code });
+      if (verifyError) throw new Error('verification');
+      setEnrollment(null); setCode('');
+      const { data: assurance, error: assuranceError } = await db.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (assuranceError || assurance?.currentLevel !== 'aal2' || !session || await checkAdminAccess(db, session.user.id) !== 'allowed') throw new Error('assurance');
+      navigate(from.startsWith('/') && !from.startsWith('//') ? from : '/dashboard', { replace: true });
+    } catch { setCode(''); setError('Verification failed or expired. Enter a fresh code and try again. If the session expired, sign in again.'); }
+    finally { setBusy(false); }
   };
-
-  if (!configured) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-canvas px-6">
-        <div className="card max-w-lg p-7">
-          <Logo />
-          <h1 className="mt-5 font-display text-xl font-semibold text-navy-900">Configuration required</h1>
-          <p className="mt-2 text-sm leading-relaxed text-slate-600">
-            Set <code className="rounded bg-navy-50 px-1.5 py-0.5 text-xs">VITE_SUPABASE_URL</code> and{' '}
-            <code className="rounded bg-navy-50 px-1.5 py-0.5 text-xs">VITE_SUPABASE_PUBLISHABLE_KEY</code> (or <code className="rounded bg-navy-50 px-1.5 py-0.5 text-xs">VITE_SUPABASE_ANON_KEY</code>) in the hosting
-            environment, then redeploy.
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-navy-900 px-4 py-10">
-      {/* Ambient brand backdrop */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            'radial-gradient(900px 420px at 15% -10%, rgba(201,168,106,0.16), transparent 60%), radial-gradient(700px 500px at 110% 110%, rgba(39,80,127,0.35), transparent 55%)',
-        }}
-      />
-
-      <div className="relative w-full max-w-[26rem]">
-        <div className="mb-7 flex justify-center">
-          <Logo dark size="lg" />
-        </div>
-
-        <div className="rounded-2xl border border-white/10 bg-white p-6 shadow-[var(--shadow-lift)] sm:p-8">
-          {step === 'credentials' ? (
-            <>
-              <p className="text-[11px] font-semibold tracking-[0.22em] text-champagne-600 uppercase">
-                Administrator access
-              </p>
-              <h1 className="mt-1.5 font-display text-2xl font-semibold text-navy-900">Welcome back.</h1>
-              <p className="mt-1.5 text-sm text-slate-500">
-                Sign in to manage the RAFNA INVESTMENTS catalogue.
-              </p>
-
-              <form onSubmit={handleCredentials} className="mt-6 space-y-4" noValidate>
-                <div>
-                  <label htmlFor="email" className="field-label">
-                    Email address
-                  </label>
-                  <div className="relative">
-                    <Mail
-                      size={16}
-                      className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-slate-400"
-                      aria-hidden
-                    />
-                    <input
-                      id="email"
-                      type="email"
-                      autoComplete="email"
-                      className="field-input pl-10!"
-                      placeholder="you@example.com"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label htmlFor="password" className="field-label">
-                    Password
-                  </label>
-                  <div className="relative">
-                    <LockKeyhole
-                      size={16}
-                      className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-slate-400"
-                      aria-hidden
-                    />
-                    <input
-                      id="password"
-                      type={showPassword ? 'text' : 'password'}
-                      autoComplete="current-password"
-                      className="field-input px-10!"
-                      placeholder="Enter your password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      required
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((v) => !v)}
-                      className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md p-1.5 text-slate-400 hover:text-navy-700"
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    >
-                      {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-3">
-                  <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-600">
-                    <input
-                      type="checkbox"
-                      className="h-4 w-4 rounded border-slate-300 accent-navy-900"
-                      checked={remember}
-                      onChange={(e) => setRemember(e.target.checked)}
-                    />
-                    Remember this device
-                  </label>
-                  <button
-                    type="button"
-                    onClick={sendReset}
-                    disabled={busy}
-                    className="text-sm font-medium text-navy-700 underline-offset-2 hover:text-champagne-600 hover:underline disabled:opacity-60"
-                  >
-                    Forgot password?
-                  </button>
-                </div>
-
-                {error && (
-                  <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
-                    {error}
-                  </p>
-                )}
-                {info && (
-                  <p
-                    role="status"
-                    className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-800"
-                  >
-                    {info}
-                  </p>
-                )}
-
-                <button type="submit" className="btn-primary w-full py-3!" disabled={busy}>
-                  {busy ? (
-                    <>
-                      <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-                      Signing in…
-                    </>
-                  ) : (
-                    <>
-                      Sign in to dashboard
-                      <ArrowRight size={16} />
-                    </>
-                  )}
-                </button>
-              </form>
-            </>
-          ) : (
-            <>
-              <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-champagne-100 text-champagne-700">
-                <ShieldCheck size={20} aria-hidden />
-              </div>
-              <p className="text-[11px] font-semibold tracking-[0.22em] text-champagne-600 uppercase">
-                Two-factor authentication
-              </p>
-              <h1 className="mt-1.5 font-display text-2xl font-semibold text-navy-900">Enter your code.</h1>
-              <p className="mt-1.5 text-sm text-slate-500">
-                Open your authenticator app and enter the 6-digit code for RAFNA INVESTMENTS.
-              </p>
-
-              <form onSubmit={handleMfa} className="mt-6 space-y-4" noValidate>
-                <div>
-                  <label htmlFor="otp" className="field-label">
-                    Authentication code
-                  </label>
-                  <input
-                    ref={codeRef}
-                    id="otp"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    maxLength={6}
-                    className="field-input text-center font-mono text-xl tracking-[0.5em]"
-                    placeholder="000000"
-                    value={code}
-                    onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    required
-                  />
-                </div>
-
-                {error && (
-                  <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
-                    {error}
-                  </p>
-                )}
-
-                <button type="submit" className="btn-primary w-full py-3!" disabled={busy}>
-                  {busy ? 'Verifying…' : 'Verify and continue'}
-                </button>
-                <button
-                  type="button"
-                  className="btn-ghost w-full"
-                  disabled={busy}
-                  onClick={() => {
-                    setStep('credentials');
-                    setCode('');
-                    setError(null);
-                  }}
-                >
-                  Back to sign in
-                </button>
-              </form>
-            </>
-          )}
-        </div>
-
-        <p className="mt-6 flex items-center justify-center gap-1.5 text-center text-xs text-slate-400">
-          <KeyRound size={12} aria-hidden />
-          Private administration for RAFNA INVESTMENTS · rafnainvestment.store
-        </p>
-      </div>
-    </div>
-  );
+  const exit = async () => {
+    setEnrollment(null); setCode(''); setPassword(''); setBusy(true);
+    try { await signOut(); setStep('credentials'); setError(''); }
+    catch { setError('Sign-out failed. Check your connection and try again.'); }
+    finally { setBusy(false); }
+  };
+  if (!configured) return <div className="p-8">Supabase is not configured for this deployment.</div>;
+  return <div className="flex min-h-screen items-center justify-center bg-navy-900 px-4 py-10"><div className="w-full max-w-md"><div className="mb-7 flex justify-center"><Logo dark size="lg" /></div><div className="rounded-2xl bg-white p-6 shadow-lg sm:p-8">
+    <h1 className="font-display text-2xl font-semibold text-navy-900">{step === 'credentials' ? 'Administrator sign in' : step === 'enroll' ? 'Set up two-factor authentication' : step === 'verify' ? 'Verify your identity' : 'Account security'}</h1>
+    {(initialising || step === 'checking') && <p className="mt-4 text-sm">Checking your account security…</p>}
+    {step === 'credentials' && !initialising && <form onSubmit={login} className="mt-5 space-y-4"><label className="block"><span className="field-label">Email</span><input className="field-input" type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} /></label><label className="block"><span className="field-label">Password</span><input className="field-input" type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} /></label><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} /> Remember this session</label><button className="btn-primary w-full" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button><button type="button" className="btn-ghost w-full" disabled={busy} onClick={() => void resetPassword()}>Forgot password?</button></form>}
+    {step === 'enroll' && <div className="mt-4 text-sm"><p>Use Google Authenticator, Microsoft Authenticator or another compatible app. Setup is required before accessing administration.</p>{!enrollment && <button type="button" className="btn-secondary mt-4" onClick={() => void enroll()} disabled={busy}>{busy ? 'Preparing…' : 'Generate setup code'}</button>}{enrollment && <div className="mt-4"><img src={enrollment.qr} alt="Authenticator enrollment QR code" className="h-48 w-48" /><p className="mt-2 break-all">Manual setup key: <strong>{enrollment.secret}</strong></p><p>Keep this key private.</p></div>}</div>}
+    {(step === 'verify' || (step === 'enroll' && enrollment)) && <form onSubmit={verify} className="mt-5 space-y-4"><label className="block"><span className="field-label">Six-digit authenticator code</span><input className="field-input" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} /></label><button className="btn-primary w-full" disabled={busy}>{busy ? 'Verifying…' : 'Verify and continue'}</button></form>}
+    {error && <p role="alert" className="mt-4 rounded bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+    {session && <><p className="mt-5 text-xs text-slate-500">Lost your authenticator? Contact an independent RAFNA account administrator for identity verification and recovery. Do not share passwords or codes.</p><button type="button" className="btn-ghost mt-3 w-full" onClick={() => void exit()} disabled={busy}>Sign out</button></>}
+  </div></div></div>;
 }

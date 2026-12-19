@@ -15,17 +15,25 @@ export default function ProtectedRoute() {
   const location = useLocation();
   // Bind results to the access token, so a previous user's result cannot
   // briefly authorize a replacement session before the effect runs.
-  const [result, setResult] = useState<{ token: string; status: AdminAccess } | null>(null);
+  const [result, setResult] = useState<{ token: string; path: string; status: AdminAccess } | null>(null);
   const token = session?.access_token;
   const userId = session?.user.id;
   useEffect(() => {
     let cancelled = false;
     if (!token || !userId) return;
-    void checkAdminAccess(requireClient(), userId).then(status => {
-      if (!cancelled) setResult({ token, status });
-    });
-    return () => { cancelled = true; };
-  }, [token, userId]);
+    let sequence = 0;
+    const check = () => {
+      const current = ++sequence;
+      setResult(null);
+      void checkAdminAccess(requireClient(), userId).then(status => {
+        if (!cancelled && current === sequence) setResult({ token, path: location.pathname, status });
+      });
+    };
+    check();
+    const onVisible = () => { if (document.visibilityState === 'visible') check(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { cancelled = true; document.removeEventListener('visibilitychange', onVisible); };
+  }, [token, userId, location.pathname]);
 
   if (initialising) {
     return (
@@ -57,7 +65,7 @@ export default function ProtectedRoute() {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
 
-  if (!result || result.token !== token) return <Spinner label="Checking account security…" />;
+  if (!result || result.token !== token || result.path !== location.pathname) return <Spinner label="Checking account security…" />;
   if (result.status === 'denied') return <div className="p-8">This account does not have a visible administrator role. Check your administrator membership and access permissions. <button className="underline" onClick={() => void requireClient().auth.signOut()}>Sign out</button></div>;
   if (result.status === 'error') return <div className="p-8">Unable to check administrator access. Check your connection and try again, or ask an administrator to review database permissions. <button className="underline" onClick={() => window.location.reload()}>Try again</button></div>;
   if (result.status === 'challenge') return <Navigate to="/login" replace state={{ from: location.pathname }} />;
