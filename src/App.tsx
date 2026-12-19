@@ -1,20 +1,23 @@
+import { lazy, Suspense } from 'react';
+import { Spinner } from './components/ui/primitives';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import ProtectedRoute from './components/ProtectedRoute';
 import AdminLayout from './components/layout/AdminLayout';
-import Login from './pages/Login';
-import Dashboard from './pages/Dashboard';
-import Products from './pages/Products';
-import ProductFormPage from './pages/ProductFormPage';
-import ProductDetail from './pages/ProductDetail';
-import Categories from './pages/Categories';
-import Stock from './pages/Stock';
-import Homepage from './pages/Homepage';
-import Settings from './pages/Settings';
-import Security from './pages/Security';
-import NotFound from './pages/NotFound';
+const Login = lazy(() => import('./pages/Login'));
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Products = lazy(() => import('./pages/Products'));
+const ProductFormPage = lazy(() => import('./pages/ProductFormPage'));
+const ProductDetail = lazy(() => import('./pages/ProductDetail'));
+const Categories = lazy(() => import('./pages/Categories'));
+const Stock = lazy(() => import('./pages/Stock'));
+const Homepage = lazy(() => import('./pages/Homepage'));
+const Settings = lazy(() => import('./pages/Settings'));
+const Security = lazy(() => import('./pages/Security'));
+const NotFound = lazy(() => import('./pages/NotFound'));
 
 export default function App() {
   return (
+    <Suspense fallback={<Spinner label="Loading page…" />}>
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route element={<ProtectedRoute />}>
@@ -34,5 +37,6 @@ export default function App() {
         </Route>
       </Route>
     </Routes>
+    </Suspense>
   );
 }

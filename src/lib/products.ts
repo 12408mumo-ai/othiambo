@@ -183,11 +183,22 @@ export async function slugTaken(slug: string, excludeId?: string): Promise<boole
 }
 
 
-/** Fetch only the five most recent records for each dashboard list. */
-export async function fetchRecentProducts(order: 'created_at' | 'updated_at'): Promise<ProductRow[]> {
-  const { data, error } = await requireClient().from('products').select(ROW_COLUMNS).order(order, { ascending: false }).limit(5);
-  if (error) throw dashboardQueryError(order === 'created_at' ? 'Recently added products' : 'Recently updated products', error);
-  return mapRows((data ?? []) as Record<string, unknown>[]);
+/** Fetch both dashboard lists concurrently and resolve category labels once. */
+export async function fetchDashboardRecentProducts(): Promise<{ added: ProductRow[]; updated: ProductRow[] }> {
+  const db = requireClient();
+  const [added, updated] = await Promise.all([
+    db.from('products').select(ROW_COLUMNS).order('created_at', { ascending: false }).limit(5),
+    db.from('products').select(ROW_COLUMNS).order('updated_at', { ascending: false }).limit(5),
+  ]);
+  if (added.error) throw dashboardQueryError('Recently added products', added.error);
+  if (updated.error) throw dashboardQueryError('Recently updated products', updated.error);
+  const addedRows = (added.data ?? []) as Record<string, unknown>[];
+  const updatedRows = (updated.data ?? []) as Record<string, unknown>[];
+  const categories = addedRows.length || updatedRows.length ? await categoryNames() : new Map<string, string>();
+  return {
+    added: addedRows.map((row) => normaliseProduct(row, categories)),
+    updated: updatedRows.map((row) => normaliseProduct(row, categories)),
+  };
 }
 
 /** Dashboard counters — real aggregates, never invented numbers. */
