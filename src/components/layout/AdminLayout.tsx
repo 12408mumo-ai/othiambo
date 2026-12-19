@@ -5,7 +5,6 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
-  ShoppingBag,
   MoreHorizontal,
   Package,
   FolderTree,
@@ -118,7 +117,6 @@ function SignOutButton({ onDone }: { onDone?: () => void }) {
 /** Shell for all protected pages: fixed sidebar on desktop, drawer on mobile. */
 export default function AdminLayout() {
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [ordersNotice, setOrdersNotice] = useState(false);
   const location = useLocation();
   const { user } = useAuth();
   const email = user?.email ?? 'Administrator';
@@ -129,17 +127,17 @@ export default function AdminLayout() {
   }, [location.pathname]);
 
   useEffect(() => {
-    if (!drawerOpen && !ordersNotice) return;
+    if (!drawerOpen) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { setDrawerOpen(false); setOrdersNotice(false); }
+      if (event.key === 'Escape') { setDrawerOpen(false); }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [drawerOpen, ordersNotice]);
+  }, [drawerOpen]);
 
   useEffect(() => {
     const desktop = window.matchMedia('(min-width: 1024px)');
-    const closeOnDesktop = () => { if (desktop.matches) { setDrawerOpen(false); setOrdersNotice(false); } };
+    const closeOnDesktop = () => { if (desktop.matches) { setDrawerOpen(false); } };
     desktop.addEventListener('change', closeOnDesktop);
     return () => desktop.removeEventListener('change', closeOnDesktop);
   }, []);
@@ -219,12 +217,10 @@ export default function AdminLayout() {
         </main>
       </div>
 
-      <nav aria-label="Mobile navigation" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-line bg-white/95 px-1 pt-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] shadow-[0_-4px_20px_rgba(11,31,58,0.08)] backdrop-blur lg:hidden">
+      <nav aria-label="Mobile navigation" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-3 border-t border-line bg-white/95 px-1 pt-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] shadow-[0_-4px_20px_rgba(11,31,58,0.08)] backdrop-blur lg:hidden">
         {[{ to: '/dashboard', label: 'Home', icon: LayoutDashboard }, { to: '/products', label: 'Products', icon: Package }].map(({ to, label, icon: Icon }) => <NavLink key={to} to={to} className={({isActive}) => `flex min-h-14 flex-col items-center justify-center gap-1 rounded-lg text-[11px] font-medium ${isActive ? 'text-navy-900' : 'text-slate-500'}`}><Icon size={20} aria-hidden /><span>{label}</span></NavLink>)}
-        <button type="button" onClick={() => setOrdersNotice(true)} className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-lg text-[11px] font-medium text-slate-500" aria-label="Orders, not available"><ShoppingBag size={20} aria-hidden /><span>Orders</span></button>
         <button type="button" onClick={() => setDrawerOpen(true)} aria-expanded={drawerOpen} aria-label="More navigation" className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-lg text-[11px] font-medium ${drawerOpen || !['/dashboard', '/products'].some(path => location.pathname === path || location.pathname.startsWith(`${path}/`)) ? 'text-navy-900' : 'text-slate-500'}`}><MoreHorizontal size={20} aria-hidden /><span>More</span></button>
       </nav>
-      {ordersNotice && <div className="fixed inset-0 z-[90] flex items-center justify-center bg-navy-950/50 p-4" role="presentation" onClick={() => setOrdersNotice(false)}><div role="dialog" aria-modal="true" aria-labelledby="orders-title" className="card w-full max-w-sm p-6" onClick={event => event.stopPropagation()}><h2 id="orders-title" className="section-title">Orders</h2><p className="mt-2 text-sm text-slate-600">Orders management is not available in this admin application.</p><button type="button" className="btn-primary mt-5 w-full" onClick={() => setOrdersNotice(false)}>Close</button></div></div>}
     </div>
   );
 }
