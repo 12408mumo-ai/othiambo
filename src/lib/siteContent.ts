@@ -1,40 +1,38 @@
 import { requireClient } from './supabase';
-import type { HomepageContent } from './types';
-import { mapDbError } from './products';
+import { dashboardQueryError } from './databaseErrors';
 
-const DEFAULT_CONTENT: HomepageContent = {
-  hero_image: null,
-  hero_headline: null,
-  hero_description: null,
-  promo_banner: null,
-  featured_products: [],
-  featured_categories: [],
-};
-
-/** Read the homepage content rows from site_content, filling defaults. */
-export async function fetchHomepageContent(): Promise<HomepageContent> {
-  const db = requireClient();
-  const { data, error } = await db.from('site_content').select('key, value');
-  if (error) throw new Error(error.message);
-  const content: HomepageContent = { ...DEFAULT_CONTENT };
-  for (const row of (data ?? []) as { key: string; value: unknown }[]) {
-    if (row.key in content) {
-      (content as unknown as Record<string, unknown>)[row.key] = row.value ?? (Array.isArray(DEFAULT_CONTENT[row.key as keyof HomepageContent]) ? [] : null);
-    }
-  }
-  if (typeof content.hero_headline !== 'string') content.hero_headline = null;
-  if (typeof content.hero_description !== 'string') content.hero_description = null;
-  if (typeof content.hero_image !== 'string') content.hero_image = null;
-  if (!content.promo_banner || typeof content.promo_banner !== 'object') content.promo_banner = null;
-  if (!Array.isArray(content.featured_products)) content.featured_products = [];
-  if (!Array.isArray(content.featured_categories)) content.featured_categories = [];
-  return content;
+export interface HomepageSettings {
+  hero_image_path: string | null;
+  hero_heading: string | null;
+  hero_description: string | null;
+}
+export interface HomepageBanner {
+  title: string | null;
+  subtitle: string | null;
+  image_path: string | null;
+  link_url: string | null;
+  is_active: boolean;
+  display_order: number;
 }
 
-/** Upsert the supplied homepage content keys. */
-export async function saveHomepageContent(content: HomepageContent): Promise<void> {
+/** Read-only until row identities and write policies have been verified. */
+export async function fetchHomepageContent() {
   const db = requireClient();
-  const rows = Object.entries(content).map(([key, value]) => ({ key, value }));
-  const { error } = await db.from('site_content').upsert(rows, { onConflict: 'key' });
-  if (error) throw new Error(mapDbError(error.message, error.code));
+  const [settings, banners, products, categories] = await Promise.all([
+    db.from('homepage_settings').select('hero_image_path, hero_heading, hero_description').limit(2),
+    db.from('promo_banners').select('title, subtitle, image_path, link_url, is_active, display_order').order('display_order'),
+    db.from('products').select('id, is_featured, featured_order').eq('is_featured', true).order('featured_order'),
+    db.from('categories').select('id, is_featured, featured_order').eq('is_featured', true).order('featured_order'),
+  ]);
+  const results = [settings, banners, products, categories];
+  const names = ['Homepage settings', 'Promotional banners', 'Featured products', 'Featured categories'];
+  const failed = results.findIndex((result) => result.error);
+  if (failed !== -1) throw dashboardQueryError(names[failed], results[failed].error!);
+  if ((settings.data?.length ?? 0) > 1) throw new Error('Multiple homepage settings rows found. The active settings row must be identified before displaying or editing it.');
+  return {
+    settings: (settings.data?.[0] ?? null) as HomepageSettings | null,
+    banners: (banners.data ?? []) as HomepageBanner[],
+    productIds: (products.data ?? []).map((row) => String(row.id)),
+    categoryIds: (categories.data ?? []).map((row) => String(row.id)),
+  };
 }

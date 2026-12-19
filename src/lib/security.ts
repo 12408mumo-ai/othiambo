@@ -1,42 +1,17 @@
 import { requireClient } from './supabase';
 import type { SecurityEvent } from './types';
-import { mapDbError } from './products';
+import { mapDbError } from './databaseErrors';
 
-/**
- * Record a security-relevant event in the activity log.
- * Failures are swallowed so logging never breaks the user's action.
- */
-export async function recordSecurityEvent(
-  action: string,
-  detail?: Record<string, unknown>,
-  actor?: string | null,
-): Promise<void> {
-  try {
-    const db = requireClient();
-    const { error } = await db.from('security_events').insert({
-      action,
-      detail: detail ?? null,
-      actor: actor ?? null,
-    });
-    if (error) console.warn('security event not recorded:', error.message);
-  } catch (err) {
-    console.warn('security event not recorded:', err);
-  }
+/** Browser-originated events are not an authoritative audit record. */
+export async function recordSecurityEvent(_action: string, _detail?: Record<string, unknown>, _actor?: string | null): Promise<void> {
+  console.warn('Client activity event was not recorded; trusted audit integration is not configured.');
 }
 
+/** Admin activity is shown as activity, not classified as authentication history. */
 export async function fetchSecurityEvents(limit = 50): Promise<SecurityEvent[]> {
-  const db = requireClient();
-  const { data, error } = await db
-    .from('security_events')
-    .select('id, actor, action, detail, created_at')
-    .order('created_at', { ascending: false })
-    .limit(limit);
+  const { data, error } = await requireClient().from('admin_activity_log')
+    .select('id, admin_id, action, entity_type, entity_id, details, created_at')
+    .order('created_at', { ascending: false }).limit(limit);
   if (error) throw new Error(mapDbError(error.message, error.code));
-  return (data ?? []) as SecurityEvent[];
-}
-
-export async function clearSecurityEvents(): Promise<void> {
-  const db = requireClient();
-  const { error } = await db.from('security_events').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-  if (error) throw new Error(mapDbError(error.message, error.code));
+  return (data ?? []).map((row) => ({ id: String(row.id), actor: row.admin_id == null ? null : String(row.admin_id), action: row.action, detail: row.details, created_at: row.created_at }));
 }
