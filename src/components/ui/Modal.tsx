@@ -37,7 +37,7 @@ export default function Modal({ open, onClose, title, description, children, foo
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`relative m-0 flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-2xl bg-white shadow-[var(--shadow-lift)] sm:m-4 sm:rounded-2xl ${SIZES[size]}`}
+        className={`relative m-0 flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-white shadow-[var(--shadow-lift)] sm:m-4 sm:rounded-2xl ${SIZES[size]}`}
       >
         <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
           <div>
@@ -54,7 +54,7 @@ export default function Modal({ open, onClose, title, description, children, foo
           </button>
         </div>
         <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
-        {footer && <div className="flex justify-end gap-2.5 border-t border-line bg-slate-50 px-5 py-3.5">{footer}</div>}
+        {footer && <div className="flex flex-wrap justify-end gap-2.5 border-t border-line bg-slate-50 px-5 py-3.5">{footer}</div>}
       </div>
     </div>
   );

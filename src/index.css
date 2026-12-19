@@ -101,3 +101,9 @@
   scrollbar-width: thin;
   scrollbar-color: var(--color-champagne-300) transparent;
 }
+
+/* Touch targets and text inputs remain comfortable on phones without changing desktop. */
+@media (max-width: 639px) {
+  .field-input { font-size: 16px; }
+  .btn-primary, .btn-gold, .btn-secondary, .btn-danger, .btn-ghost { min-height: 44px; }
+}
