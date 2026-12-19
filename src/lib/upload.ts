@@ -1,6 +1,19 @@
 import { requireClient } from './supabase';
 
 export const IMAGE_BUCKET = 'product-images';
+/** The app's existing bucket convention; verify against the live project. */
+export function imageUrl(path: string): string {
+  if (!path || /^(https?:|data:|blob:)/i.test(path)) return path;
+  return requireClient().storage.from(IMAGE_BUCKET).getPublicUrl(path).data.publicUrl;
+}
+
+export function imagePath(url: string): string {
+  const base = requireClient().storage.from(IMAGE_BUCKET).getPublicUrl('').data.publicUrl;
+  if (!url.startsWith(base)) return url;
+  try { return decodeURIComponent(url.slice(base.length).split('?')[0]); }
+  catch { throw new Error('The image URL is invalid.'); }
+}
+
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif'];
 

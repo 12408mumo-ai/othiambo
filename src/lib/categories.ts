@@ -1,39 +1,33 @@
 import { requireClient } from './supabase';
 import type { Category } from './types';
-import { mapDbError } from './products';
+import { dashboardQueryError, mapDbError } from './databaseErrors';
+import { categoryFromRecord, categoryToRecord, type CategoryDraft, type CategoryRecord } from './categoryMapping';
+import { imagePath, imageUrl } from './upload';
+export type { CategoryDraft } from './categoryMapping';
 
 export async function fetchCategories(): Promise<Category[]> {
   const db = requireClient();
   const { data, error } = await db
     .from('categories')
-    .select('id, name, slug, description, image_url, visible, sort_order, created_at, updated_at')
-    .order('sort_order', { ascending: true })
+    .select('id, name, slug, description, image_path, is_visible, display_order, created_at, updated_at')
+    .order('display_order', { ascending: true })
     .order('name', { ascending: true });
-  if (error) throw new Error(error.message);
-  return (data ?? []) as Category[];
-}
-
-export interface CategoryDraft {
-  name: string;
-  slug: string;
-  description: string | null;
-  image_url: string | null;
-  visible: boolean;
-  sort_order: number;
+  if (error) throw dashboardQueryError('Categories', error);
+  return ((data ?? []) as CategoryRecord[]).map((row) => categoryFromRecord(row, imageUrl));
 }
 
 export async function createCategory(draft: CategoryDraft): Promise<Category> {
   const db = requireClient();
-  const { data, error } = await db.from('categories').insert(draft).select('*').single();
+  const { data, error } = await db.from('categories').insert(categoryToRecord(draft, imagePath)).select('*').single();
   if (error) throw new Error(mapDbError(error.message, error.code));
-  return data as Category;
+  return categoryFromRecord(data as CategoryRecord, imageUrl);
 }
 
 export async function updateCategory(id: string, draft: Partial<CategoryDraft>): Promise<Category> {
   const db = requireClient();
-  const { data, error } = await db.from('categories').update(draft).eq('id', id).select('*').single();
+  const { data, error } = await db.from('categories').update(categoryToRecord(draft, imagePath)).eq('id', id).select('*').single();
   if (error) throw new Error(mapDbError(error.message, error.code));
-  return data as Category;
+  return categoryFromRecord(data as CategoryRecord, imageUrl);
 }
 
 export async function deleteCategory(id: string): Promise<void> {

@@ -1,6 +1,7 @@
 import { requireClient } from './supabase';
 import type { Product, ProductRow } from './types';
 import { dashboardQueryError, mapDbError } from './databaseErrors';
+import { imagePath, imageUrl } from './upload';
 export { mapDbError } from './databaseErrors';
 
 /** All product columns the app relies on. */
@@ -23,19 +24,6 @@ async function categoryId(name: string): Promise<string> {
   return String(data.id);
 }
 
-function imageUrl(path: unknown): string {
-  if (typeof path !== 'string' || !path) return '';
-  if (/^(https?:|data:|blob:)/i.test(path)) return path;
-  return requireClient().storage.from('product-images').getPublicUrl(path).data.publicUrl;
-}
-
-function imagePath(url: string): string {
-  // Only turn URLs from this configured bucket into paths; keep external URLs intact.
-  const base = requireClient().storage.from('product-images').getPublicUrl('').data.publicUrl;
-  if (url.startsWith(base)) return decodeURIComponent(url.slice(base.length).split('?')[0]);
-  return url;
-}
-
 function parseArray(value: unknown): unknown[] {
   if (Array.isArray(value)) return value;
   if (typeof value === 'string') {
@@ -46,8 +34,8 @@ function parseArray(value: unknown): unknown[] {
 
 /** Map database fields to the existing UI model. */
 export function normaliseProduct(raw: Record<string, unknown>, categories: Map<string, string> = new Map()): Product {
-  const main = imageUrl(raw.main_image_path);
-  const gallery = parseArray(raw.gallery_image_paths).map(imageUrl).filter(Boolean);
+  const main = imageUrl(typeof raw.main_image_path === 'string' ? raw.main_image_path : '');
+  const gallery = parseArray(raw.gallery_image_paths).filter((value): value is string => typeof value === 'string').map(imageUrl).filter(Boolean);
   return {
     ...(raw as unknown as Product),
     category: categories.get(String(raw.category_id)) ?? '',
