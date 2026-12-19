@@ -13,7 +13,7 @@ import {
   Timer,
 } from 'lucide-react';
 import { Badge, EmptyState, ErrorState, PageHeader, Spinner } from '../components/ui/primitives';
-import { fetchDashboardStats, fetchRecentProducts } from '../lib/products';
+import { fetchDashboardStats, fetchDashboardRecentProducts } from '../lib/products';
 import { PUBLIC_SITE_URL } from '../lib/supabase';
 import { formatPrice, formatRelative } from '../lib/format';
 import { STOCK_LABELS, type ProductRow } from '../lib/types';
@@ -69,12 +69,10 @@ export default function Dashboard() {
     setLoading(true);
     setError(null);
     try {
-      const [s, added, updated] = await Promise.all([
-        fetchDashboardStats(), fetchRecentProducts('created_at'), fetchRecentProducts('updated_at'),
-      ]);
+      const [s, recent] = await Promise.all([fetchDashboardStats(), fetchDashboardRecentProducts()]);
       setStats(s);
-      setRecentlyAdded(added);
-      setRecentlyUpdated(updated);
+      setRecentlyAdded(recent.added);
+      setRecentlyUpdated(recent.updated);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'The dashboard data could not be loaded.');
     } finally {
