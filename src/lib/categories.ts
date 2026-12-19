@@ -55,13 +55,13 @@ export async function categoryNameTaken(name: string, excludeId?: string): Promi
   return (count ?? 0) > 0;
 }
 
-/** How many products currently use this category name. */
-export async function countProductsInCategory(name: string): Promise<number> {
+/** How many products currently reference this category ID. */
+export async function countProductsInCategory(id: string): Promise<number> {
   const db = requireClient();
   const { count, error } = await db
     .from('products')
     .select('id', { count: 'exact', head: true })
-    .eq('category', name);
+    .eq('category_id', id);
   if (error) throw new Error(error.message);
   return count ?? 0;
 }
